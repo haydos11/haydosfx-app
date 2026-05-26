@@ -447,7 +447,12 @@ function buildSessionSummary(prices: PriceRow[]): SessionSummary {
 
   return {
     activeSession,
-    scores: { asia, london, newyork, day },
+    scores: {
+      asia,
+      london,
+      newyork,
+      day,
+    },
     labels: {
       asia: label(asia),
       london: label(london),
@@ -487,7 +492,7 @@ function buildInterpretation(
       codes: ["AUDJPY", "USDJPY", "EURCHF"],
     },
     currencyFlows: {
-      label: "Currency Flows",
+      label: "FX Flows",
       codes: [],
     },
     vol: {
@@ -511,7 +516,7 @@ function buildInterpretation(
       const score = currencyFlowSummary?.overallScore ?? 0;
       sleeves[key] = {
         key,
-        label: "Currency Flows",
+        label: "FX Flows",
         score,
         normalized: normalizedFromScore(score),
         state: classifySleeveState(score),
@@ -584,11 +589,11 @@ function buildInterpretation(
     equities: makeHealthy("equities", "Equities", "Equity sleeve is updating normally."),
     fxCarry: makeHealthy("fxCarry", "Risk FX", "Risk-sensitive FX crosses are available."),
     currencyFlows: currencyFlowSummary
-      ? makeHealthy("currencyFlows", "Currency Flows", "Intraday FX basket is available.")
+      ? makeHealthy("currencyFlows", "FX Flows", "Currency-index flow sleeve is available.")
       : makeUnavailable(
           "currencyFlows",
-          "Currency Flows",
-          "Intraday FX basket could not be built from the current pair data."
+          "FX Flows",
+          "Currency-index flow sleeve could not be built from the current pair data."
         ),
     vol: rowByCode.has("VIX")
       ? makeHealthy("vol", "Vol / Fear", "Volatility sleeve is available.")
@@ -704,15 +709,13 @@ function buildInterpretation(
       marketCautions.push(`Beta FX is ${currencyFlowSummary.betaLabel}, not fully confirming.`);
     }
     if (currencyFlowSummary.defensiveLabel !== "released") {
-      marketCautions.push(
-        `JPY / CHF are ${currencyFlowSummary.defensiveLabel}, which makes the tape less clean.`
-      );
+      marketCautions.push(`JPY / CHF are ${currencyFlowSummary.defensiveLabel}, which makes the tape less clean.`);
     }
     if (currencyFlowSummary.usdLabel === "firm") {
       marketCautions.push("USD is firm, which may conflict with clean pro-risk continuation.");
     }
   } else {
-    feedIssues.push("Intraday currency-flow sleeve is unavailable.");
+    feedIssues.push("FX flow sleeve is unavailable.");
   }
 
   if (sleeves.vol.state === "mixed") {

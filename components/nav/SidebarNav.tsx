@@ -20,8 +20,8 @@ const MAIN = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
 
   { href: "/currency-strength", label: "Currency Strength", emoji: "💪" },
-  { href: "/partners", label: "Partners", emoji: "🤝" },
-  { href: "/services", label: "Services", emoji: "💼" },
+  //{ href: "/partners", label: "Partners", emoji: "🤝" },
+  //{ href: "/services", label: "Services", emoji: "💼" },
   //{ href: "/currencies", label: "Currency Charts", emoji: "💱" },
   { href: "/cot", label: "COT Reports", emoji: "📊" },
   { href: "/economy", label: "Economy", emoji: "🌍" },

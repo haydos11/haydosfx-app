@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BarChart3, CreditCard } from "lucide-react";
+import { ArrowRight, BarChart3, CreditCard, LineChart } from "lucide-react";
 
 const CARDS = [
   {
@@ -8,6 +8,13 @@ const CARDS = [
     description:
       "Build research packs, review COT and price context, create Mon–Wed handovers, and manage Discord digest workflows.",
     icon: BarChart3,
+  },
+  {
+    href: "/admin/strategy-stats",
+    title: "Strategy Stats",
+    description:
+      "Track backtested and live performance stats for HaydosFX strategies, including mean reversion, EMA systems, and breakout models.",
+    icon: LineChart,
   },
   {
     href: "/admin/billing",

@@ -4,7 +4,7 @@ export const MARKET_SENTIMENT_INTERVAL = "15m";
 export const MARKET_SENTIMENT_RETENTION_DAYS = 14;
 
 export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
-  // Core US risk proxies
+  // Core US risk
   {
     code: "SPY",
     name: "SPY",
@@ -22,7 +22,7 @@ export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
     polarity: 1,
   },
 
-  // Europe / Asia confirmation
+  // Global confirmation
   {
     code: "GER40",
     name: "GER40",
@@ -48,7 +48,7 @@ export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
     polarity: 1,
   },
 
-  // Fear gauge
+  // Fear
   {
     code: "VIX",
     name: "VIX",
@@ -58,7 +58,7 @@ export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
     polarity: -1,
   },
 
-  // FX risk appetite / carry
+  // FX risk appetite
   {
     code: "AUDJPY",
     name: "AUDJPY",
@@ -80,7 +80,7 @@ export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
     name: "EURCHF",
     symbols: ["EURCHF=X"],
     assetClass: "fx",
-    weight: 1.00,
+    weight: 1.0,
     polarity: 1,
   },
 
@@ -90,17 +90,17 @@ export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
     name: "TLT",
     symbols: ["TLT"],
     assetClass: "bond",
-    weight: 0.90,
+    weight: 0.9,
     polarity: -1,
   },
 
-  // Contextual rates (visible but not directly scored)
+  // Contextual rates: visible, not directly scored
   {
     code: "US2Y",
     name: "US 2Y",
     symbols: ["2YY=F", "^AXTWO"],
     assetClass: "rates",
-    weight: 0.40,
+    weight: 0.4,
     polarity: 0,
   },
   {
@@ -108,11 +108,11 @@ export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
     name: "US 10Y",
     symbols: ["^TNX"],
     assetClass: "rates",
-    weight: 0.50,
+    weight: 0.5,
     polarity: 0,
   },
 
-  // Growth commodities
+  // Commodities
   {
     code: "COPPER",
     name: "Copper",
@@ -129,8 +129,6 @@ export const MARKET_SENTIMENT_ASSETS: MarketSentimentAsset[] = [
     weight: 0.55,
     polarity: 1,
   },
-
-  // Defensive commodity
   {
     code: "XAUUSD",
     name: "Gold",

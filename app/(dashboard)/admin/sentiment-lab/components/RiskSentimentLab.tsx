@@ -540,8 +540,7 @@ export default function RiskSentimentLab() {
             Risk Sentiment
           </h2>
           <p className="mt-1 text-sm text-slate-400">
-            Cross-asset sleeves, sleeve health, currency flows, session flows,
-            and ladder detail
+            Cross-asset sleeves, FX flow confirmation, session flows, and ladder detail
           </p>
         </div>
 
@@ -616,8 +615,7 @@ export default function RiskSentimentLab() {
                       interpretation?.tapeQuality === "narrow_supportive"
                         ? "positive"
                         : interpretation?.tapeQuality === "broad_defensive" ||
-                            interpretation?.tapeQuality ===
-                              "defensive_divergence"
+                            interpretation?.tapeQuality === "defensive_divergence"
                           ? "negative"
                           : "neutral"
                     }
@@ -656,33 +654,27 @@ export default function RiskSentimentLab() {
                 {interpretation?.currencyFlowSummary && (
                   <div className="mt-3 rounded-2xl border border-white/10 bg-black/20 p-4">
                     <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                      Currency flow read
+                      FX flow read
                     </div>
                     <div className="mt-2 grid gap-2 sm:grid-cols-3">
                       <SignalBox
                         label="Beta FX"
                         value={interpretation.currencyFlowSummary.betaLabel}
                         tone={
-                          interpretation.currencyFlowSummary.betaLabel ===
-                          "supportive"
+                          interpretation.currencyFlowSummary.betaLabel === "supportive"
                             ? "positive"
-                            : interpretation.currencyFlowSummary.betaLabel ===
-                                "defensive"
+                            : interpretation.currencyFlowSummary.betaLabel === "defensive"
                               ? "negative"
                               : "neutral"
                         }
                       />
                       <SignalBox
                         label="JPY / CHF"
-                        value={
-                          interpretation.currencyFlowSummary.defensiveLabel
-                        }
+                        value={interpretation.currencyFlowSummary.defensiveLabel}
                         tone={
-                          interpretation.currencyFlowSummary.defensiveLabel ===
-                          "released"
+                          interpretation.currencyFlowSummary.defensiveLabel === "released"
                             ? "positive"
-                            : interpretation.currencyFlowSummary
-                                  .defensiveLabel === "firm"
+                            : interpretation.currencyFlowSummary.defensiveLabel === "firm"
                               ? "negative"
                               : "neutral"
                         }
@@ -693,17 +685,14 @@ export default function RiskSentimentLab() {
                         tone={
                           interpretation.currencyFlowSummary.usdLabel === "soft"
                             ? "positive"
-                            : interpretation.currencyFlowSummary.usdLabel ===
-                                "firm"
+                            : interpretation.currencyFlowSummary.usdLabel === "firm"
                               ? "negative"
                               : "neutral"
                         }
                       />
                     </div>
                     <div className="mt-3 text-xs text-slate-400">
-                      Leaders:{" "}
-                      {interpretation.currencyFlowSummary.leaders.join(", ")} ·
-                      {" "}Laggards:{" "}
+                      Leaders: {interpretation.currencyFlowSummary.leaders.join(", ")} · Laggards:{" "}
                       {interpretation.currencyFlowSummary.laggards.join(", ")}
                     </div>
                   </div>
@@ -750,8 +739,7 @@ export default function RiskSentimentLab() {
                       Session read
                     </div>
                     <div className="mt-1 text-sm text-slate-300">
-                      Explicit session flows instead of a single London-only
-                      reference
+                      Explicit session flows instead of a single London-only reference
                     </div>
                   </div>
 
@@ -764,16 +752,12 @@ export default function RiskSentimentLab() {
                     <SessionCard
                       title="London"
                       label={interpretation.sessionSummary.labels.london}
-                      value={fmtPct(
-                        interpretation.sessionSummary.scores.london
-                      )}
+                      value={fmtPct(interpretation.sessionSummary.scores.london)}
                     />
                     <SessionCard
                       title="New York"
                       label={interpretation.sessionSummary.labels.newyork}
-                      value={fmtPct(
-                        interpretation.sessionSummary.scores.newyork
-                      )}
+                      value={fmtPct(interpretation.sessionSummary.scores.newyork)}
                     />
                     <SessionCard
                       title="Day"
@@ -784,33 +768,30 @@ export default function RiskSentimentLab() {
                 </div>
               )}
 
-              {!!interpretation?.sleeves &&
-                !!interpretation?.diagnostics?.sleeveHealth && (
-                  <div className="rounded-[20px] border border-white/10 bg-white/[0.03] p-4">
-                    <div className="mb-3 flex items-center justify-between gap-4">
-                      <div>
-                        <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                          Sleeve health
-                        </div>
-                        <div className="mt-1 text-sm text-slate-300">
-                          Signal state and data health shown separately
-                        </div>
+              {!!interpretation?.sleeves && !!interpretation?.diagnostics?.sleeveHealth && (
+                <div className="rounded-[20px] border border-white/10 bg-white/[0.03] p-4">
+                  <div className="mb-3 flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
+                        Sleeve health
+                      </div>
+                      <div className="mt-1 text-sm text-slate-300">
+                        Signal state and data health shown separately
                       </div>
                     </div>
-
-                    <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                      {Object.values(interpretation.sleeves).map((sleeve) => (
-                        <SleeveCard
-                          key={sleeve.key}
-                          sleeve={sleeve}
-                          health={
-                            interpretation.diagnostics.sleeveHealth[sleeve.key]
-                          }
-                        />
-                      ))}
-                    </div>
                   </div>
-                )}
+
+                  <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                    {Object.values(interpretation.sleeves).map((sleeve) => (
+                      <SleeveCard
+                        key={sleeve.key}
+                        sleeve={sleeve}
+                        health={interpretation.diagnostics.sleeveHealth[sleeve.key]}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-[20px] border border-white/10 bg-white/[0.03] p-4">
                 <div className="mb-3 flex items-center justify-between gap-4">
@@ -819,7 +800,7 @@ export default function RiskSentimentLab() {
                       Risk ladder
                     </div>
                     <div className="mt-1 text-sm text-slate-300">
-                      Compact ladder with thinner strip and tighter stat boxes
+                      Asset-level view under the sleeve model
                     </div>
                   </div>
                   <div className="text-right text-[11px] text-slate-400">
@@ -903,28 +884,18 @@ export default function RiskSentimentLab() {
                             </div>
 
                             <div className="mt-2 grid min-w-0 grid-cols-3 gap-2">
-                              <MiniValueInline
-                                label="1H"
-                                value={fmtPct(row.hour)}
-                              />
+                              <MiniValueInline label="1H" value={fmtPct(row.hour)} />
                               <MiniValueInline
                                 label={labelSessionName(activeSession)}
                                 value={fmtPct(activeSessionValue)}
                               />
-                              <MiniValueInline
-                                label="Day"
-                                value={fmtPct(row.daily)}
-                              />
+                              <MiniValueInline label="Day" value={fmtPct(row.daily)} />
                             </div>
 
                             <div className="mt-1.5 flex justify-end">
                               <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
                                 Session:{" "}
-                                <span
-                                  className={`font-medium ${sessionTone(
-                                    activeSessionValue
-                                  )}`}
-                                >
+                                <span className={`font-medium ${sessionTone(activeSessionValue)}`}>
                                   {fmtPct(activeSessionValue)}
                                 </span>
                               </span>
@@ -983,9 +954,7 @@ function SignalBox({
       <div className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
         {label}
       </div>
-      <div className={`mt-1.5 text-[15px] font-semibold ${valueClass}`}>
-        {value}
-      </div>
+      <div className={`mt-1.5 text-[15px] font-semibold ${valueClass}`}>{value}</div>
     </div>
   );
 }
@@ -1004,8 +973,7 @@ function SummaryList({
       ? "border-emerald-500/20 bg-emerald-500/8"
       : "border-rose-500/20 bg-rose-500/8";
 
-  const titleClass =
-    tone === "positive" ? "text-emerald-300" : "text-rose-300";
+  const titleClass = tone === "positive" ? "text-emerald-300" : "text-rose-300";
 
   return (
     <div className={`rounded-2xl border p-3 ${wrapperClass}`}>
@@ -1091,9 +1059,7 @@ function SleeveCard({
       <div className="mt-2 text-xs text-slate-300">
         Leaders: {sleeve.leaders.join(", ") || "—"}
       </div>
-      <div className="mt-2 text-[11px] leading-5 text-slate-400">
-        {health.note}
-      </div>
+      <div className="mt-2 text-[11px] leading-5 text-slate-400">{health.note}</div>
     </div>
   );
 }

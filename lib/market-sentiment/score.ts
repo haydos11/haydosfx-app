@@ -14,6 +14,11 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
+function mean(values: number[]) {
+  if (!values.length) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
 function nearestAtOrBefore(
   rows: Array<{ ts: string; price: number }>,
   targetMs: number
@@ -88,10 +93,10 @@ function previousDaySameTime(tsIso: string): number {
 }
 
 function classifyRegime(score: number): string {
-  if (score >= 5) return "strong_risk_on";
-  if (score >= 2) return "mild_risk_on";
-  if (score <= -5) return "strong_risk_off";
-  if (score <= -2) return "mild_risk_off";
+  if (score >= 3.8) return "strong_risk_on";
+  if (score >= 1.6) return "mild_risk_on";
+  if (score <= -3.8) return "strong_risk_off";
+  if (score <= -1.6) return "mild_risk_off";
   return "mixed";
 }
 
@@ -180,28 +185,150 @@ function buildSummaryText(args: {
   return parts.join(" ");
 }
 
-function normalizeMove(value: number | null | undefined, divisor: number) {
-  if (value == null || Number.isNaN(value)) return 0;
-  return clamp(value / divisor, -1, 1);
+function typicalAbsMove(
+  rows: IntradayPriceRow[],
+  targetMs: number,
+  selector: (row: IntradayPriceRow) => number | null | undefined,
+  lookbackMs: number,
+  minCount: number,
+  fallback: number
+) {
+  const values: number[] = [];
+  const startMs = targetMs - lookbackMs;
+
+  for (const row of rows) {
+    const ms = Date.parse(row.ts);
+    if (Number.isNaN(ms)) continue;
+    if (ms > targetMs) break;
+    if (ms < startMs) continue;
+
+    const value = selector(row);
+    if (value == null || Number.isNaN(value)) continue;
+
+    values.push(Math.abs(value));
+  }
+
+  if (values.length < minCount) return fallback;
+  return Math.max(mean(values), fallback);
 }
 
-function blendedSignedSignal(row: IntradayPriceRow, polarity: -1 | 0 | 1) {
+function normalizeByTypical(
+  value: number | null | undefined,
+  typical: number,
+  polarity: -1 | 0 | 1
+) {
+  if (polarity === 0) return 0;
+  if (value == null || Number.isNaN(value)) return 0;
+
+  const signed = value * polarity;
+  return clamp(signed / Math.max(typical, 0.0001), -2.5, 2.5);
+}
+
+function sleeveKeyForAssetClass(
+  assetClass: IntradayPriceRow["asset_class"]
+): "equities" | "fx" | "vol" | "bonds" | "commodities" | "rates" {
+  switch (assetClass) {
+    case "equity":
+      return "equities";
+    case "fx":
+      return "fx";
+    case "volatility":
+      return "vol";
+    case "bond":
+      return "bonds";
+    case "commodity":
+      return "commodities";
+    case "rates":
+      return "rates";
+  }
+}
+
+function buildAssetSignal(
+  rows: IntradayPriceRow[],
+  currentRow: IntradayPriceRow,
+  targetMs: number,
+  polarity: -1 | 0 | 1
+) {
   if (polarity === 0) return 0;
 
-  const latest = normalizeMove(row.prev_15m_change_pct, 0.30);
-  const hour = normalizeMove(row.hour_change_pct, 0.60);
-  const london = normalizeMove(row.london_change_pct, 1.00);
-  const session = normalizeMove(row.session_change_pct, 0.90);
-  const day = normalizeMove(row.day_change_pct, 1.40);
+  const latestTypical = typicalAbsMove(
+    rows,
+    targetMs,
+    (r) => r.prev_15m_change_pct,
+    3 * 24 * 60 * 60 * 1000,
+    16,
+    0.18
+  );
 
-  const blended =
-    latest * 0.12 +
-    hour * 0.22 +
-    session * 0.24 +
-    london * 0.18 +
-    day * 0.24;
+  const hourTypical = typicalAbsMove(
+    rows,
+    targetMs,
+    (r) => r.hour_change_pct,
+    5 * 24 * 60 * 60 * 1000,
+    16,
+    0.35
+  );
 
-  return blended * polarity;
+  const sessionTypical = typicalAbsMove(
+    rows,
+    targetMs,
+    (r) => r.session_change_pct,
+    5 * 24 * 60 * 60 * 1000,
+    16,
+    0.55
+  );
+
+  const londonTypical = typicalAbsMove(
+    rows,
+    targetMs,
+    (r) => r.london_change_pct,
+    5 * 24 * 60 * 60 * 1000,
+    16,
+    0.65
+  );
+
+  const dayTypical = typicalAbsMove(
+    rows,
+    targetMs,
+    (r) => r.day_change_pct,
+    7 * 24 * 60 * 60 * 1000,
+    16,
+    0.9
+  );
+
+  const latestNorm = normalizeByTypical(
+    currentRow.prev_15m_change_pct,
+    latestTypical,
+    polarity
+  );
+  const hourNorm = normalizeByTypical(
+    currentRow.hour_change_pct,
+    hourTypical,
+    polarity
+  );
+  const sessionNorm = normalizeByTypical(
+    currentRow.session_change_pct,
+    sessionTypical,
+    polarity
+  );
+  const londonNorm = normalizeByTypical(
+    currentRow.london_change_pct,
+    londonTypical,
+    polarity
+  );
+  const dayNorm = normalizeByTypical(
+    currentRow.day_change_pct,
+    dayTypical,
+    polarity
+  );
+
+  return (
+    latestNorm * 0.12 +
+    hourNorm * 0.22 +
+    sessionNorm * 0.24 +
+    londonNorm * 0.18 +
+    dayNorm * 0.24
+  );
 }
 
 export function buildPriceRows(
@@ -288,41 +415,39 @@ export function buildSnapshotRows(
   for (const ts of timestamps) {
     const currentMs = Date.parse(ts);
 
-    let score = 0;
-    let breadthAligned = 0;
-    let breadthTotal = 0;
-
     const components: Record<string, SnapshotComponent> = {};
+    const sleeveValues: Record<string, number[]> = {
+      equities: [],
+      fx: [],
+      vol: [],
+      bonds: [],
+      commodities: [],
+      rates: [],
+    };
 
     for (const asset of MARKET_SENTIMENT_ASSETS) {
-      const row = latestRowAtOrBefore(sortedRowsByAsset[asset.code] ?? [], currentMs);
+      const assetRows = sortedRowsByAsset[asset.code] ?? [];
+      const row = latestRowAtOrBefore(assetRows, currentMs);
       if (!row) continue;
 
       let componentScore = 0;
       let direction: SnapshotComponent["direction"] = "neutral";
 
-      if (asset.polarity === 0) {
-        componentScore = 0;
-        direction = "neutral";
-      } else {
-        const signedSignal = blendedSignedSignal(row, asset.polarity);
-        componentScore = signedSignal * asset.weight;
+      if (asset.polarity !== 0) {
+        const signal = buildAssetSignal(assetRows, row, currentMs, asset.polarity);
 
-        if (componentScore > 0.12) {
-          direction = "risk_on";
-        } else if (componentScore < -0.12) {
-          direction = "risk_off";
-        } else {
-          direction = "neutral";
-        }
+        componentScore = clamp(
+          signal * asset.weight,
+          -asset.weight * 1.6,
+          asset.weight * 1.6
+        );
 
-        breadthTotal += 1;
-        if (direction !== "neutral") {
-          breadthAligned += 1;
-        }
+        if (componentScore > 0.12) direction = "risk_on";
+        else if (componentScore < -0.12) direction = "risk_off";
+
+        const sleeveKey = sleeveKeyForAssetClass(asset.assetClass);
+        sleeveValues[sleeveKey].push(componentScore);
       }
-
-      score += componentScore;
 
       components[asset.code] = {
         score: componentScore,
@@ -337,8 +462,27 @@ export function buildSnapshotRows(
       };
     }
 
+    const sleeveScores = {
+      equities: mean(sleeveValues.equities),
+      fx: mean(sleeveValues.fx),
+      vol: mean(sleeveValues.vol),
+      bonds: mean(sleeveValues.bonds),
+      commodities: mean(sleeveValues.commodities),
+    };
+
+    const score =
+      sleeveScores.equities * 0.34 +
+      sleeveScores.fx * 0.26 +
+      sleeveScores.vol * 0.18 +
+      sleeveScores.bonds * 0.12 +
+      sleeveScores.commodities * 0.1;
+
+    const scaledScore = score * 4.8;
+
     const prevSnapshot = snapshots.length ? snapshots[snapshots.length - 1] : null;
-    const previousScoreChange = prevSnapshot ? score - prevSnapshot.score : null;
+    const previousScoreChange = prevSnapshot
+      ? scaledScore - prevSnapshot.score
+      : null;
 
     const snapshotIndex = snapshots.map((s) => ({ ts: s.ts, score: s.score }));
 
@@ -358,34 +502,47 @@ export function buildSnapshotRows(
     );
 
     const londonChangeScore =
-      londonReferenceScore != null ? score - londonReferenceScore : null;
+      londonReferenceScore != null ? scaledScore - londonReferenceScore : null;
 
     const sessionChangeScore =
-      sessionReferenceScore != null ? score - sessionReferenceScore : null;
+      sessionReferenceScore != null ? scaledScore - sessionReferenceScore : null;
 
     const previousDaySameTimeScoreChange =
       previousDaySameTimeReferenceScore != null
-        ? score - previousDaySameTimeReferenceScore
+        ? scaledScore - previousDaySameTimeReferenceScore
         : null;
 
     const rolling2hScoreChange =
-      rolling2hReferenceScore != null ? score - rolling2hReferenceScore : null;
+      rolling2hReferenceScore != null ? scaledScore - rolling2hReferenceScore : null;
 
     const rolling4hScoreChange =
-      rolling4hReferenceScore != null ? score - rolling4hReferenceScore : null;
+      rolling4hReferenceScore != null ? scaledScore - rolling4hReferenceScore : null;
 
     const improving = previousScoreChange != null ? previousScoreChange > 0 : false;
     const degrading = previousScoreChange != null ? previousScoreChange < 0 : false;
-    const breadth = breadthTotal > 0 ? breadthAligned / breadthTotal : 0;
-    const confidence = Math.min(1, Math.abs(score) / 6);
 
-    const regime = classifyRegime(score);
+    const nonNeutralComponents = Object.values(components).filter(
+      (c) => Math.abs(c.score) > 0.12
+    );
+
+    const breadthAligned =
+      scaledScore > 0
+        ? nonNeutralComponents.filter((c) => c.score > 0).length
+        : scaledScore < 0
+          ? nonNeutralComponents.filter((c) => c.score < 0).length
+          : 0;
+
+    const breadthTotal = nonNeutralComponents.length;
+    const breadth = breadthTotal > 0 ? breadthAligned / breadthTotal : 0;
+    const confidence = Math.min(1, Math.abs(scaledScore) / 4.5);
+
+    const regime = classifyRegime(scaledScore);
     const drivers = topDrivers(components);
 
     snapshots.push({
       ts,
       regime,
-      score,
+      score: scaledScore,
       breadth,
       improving,
       degrading,

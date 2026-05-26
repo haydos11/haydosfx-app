@@ -2,6 +2,24 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+
+  if (
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/favicon.ico") ||
+    pathname.match(/\.(svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$/)
+  ) {
+    return NextResponse.next();
+  }
+
+  const isPrefetch =
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch";
+
+  if (isPrefetch) {
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({
     request,
   });
@@ -20,9 +38,11 @@ export async function proxy(request: NextRequest) {
             value,
             ...options,
           });
+
           response = NextResponse.next({
             request,
           });
+
           response.cookies.set({
             name,
             value,
@@ -35,9 +55,11 @@ export async function proxy(request: NextRequest) {
             value: "",
             ...options,
           });
+
           response = NextResponse.next({
             request,
           });
+
           response.cookies.set({
             name,
             value: "",
@@ -45,7 +67,7 @@ export async function proxy(request: NextRequest) {
           });
         },
       },
-    },
+    }
   );
 
   await supabase.auth.getUser();
@@ -55,6 +77,13 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    {
+      source:
+        "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map)$).*)",
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
   ],
 };

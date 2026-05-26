@@ -40,6 +40,7 @@
     "i18n-iso-countries": "^7.14.0",
     "lightweight-charts": "^5.1.0",
     "lucide-react": "^0.542.0",
+    "luxon": "^3.7.2",
     "next": "^16.1.7",
     "node-fetch": "2.7.0",
     "openai": "^6.33.0",
