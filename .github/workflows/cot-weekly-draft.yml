@@ -1,0 +1,51 @@
+name: COT weekly admin draft
+on:
+  schedule:
+    - cron: '17 0,12 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: cot-weekly-admin-draft
+  cancel-in-progress: false
+jobs:
+  draft:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Resume weekly market analyses and prepare a draft
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CRON_SECRET"
+          endpoint="https://app.haydosfx.com/api/cron/cot-draft"
+          call() {
+            curl -fsS --max-time 155 -X POST -H "Authorization: Bearer $CRON_SECRET" "$endpoint?step=$1"
+          }
+          state=$(call status)
+          echo "$state" | jq -e '.ok == true'
+          if jq -e '.done or .waiting' <<<"$state" >/dev/null; then
+            jq '{date,done,waiting}' <<<"$state"
+            exit 0
+          fi
+          date=$(jq -er '.date' <<<"$state")
+          [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          for pass in 1 2; do
+            for code in AUD CAD CHF EUR GBP JPY NZD; do
+              if jq -e --arg code "$code" '.missing | index($code) != null' <<<"$state" >/dev/null; then
+                echo "Preparing $code for $date"
+                call "$code&date=$date" | jq -e '.ok == true' || echo "::warning::$code will be checked again"
+              fi
+            done
+            state=$(call status)
+            jq -e --arg date "$date" '.ok and .date == $date and (.waiting | not)' <<<"$state"
+            if jq -e '.missing | length == 0' <<<"$state" >/dev/null; then
+              call "digest&date=$date" | jq -e '.ok and .done'
+              exit 0
+            fi
+            if [[ "$pass" == 1 ]]; then sleep 90; fi
+          done
+          echo "::error::Incomplete COT week. Completed analyses are saved. Rerun to resume."
+          exit 1
