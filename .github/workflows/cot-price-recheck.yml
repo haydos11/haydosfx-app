@@ -1,6 +1,11 @@
-name: Verify COT release prices
+name: Verify COT daily prices
 on:
   workflow_dispatch:
+    inputs:
+      backfill:
+        description: Fill five years of missing daily closes
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['.github/workflows/cot-price-recheck.yml']
@@ -19,9 +24,15 @@ jobs:
           set -euo pipefail
           test -n "$CRON_SECRET"
           curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $CRON_SECRET" 'https://app.haydosfx.com/api/cron/cot-draft?step=status' | jq -e 'select(.ok) | {date,waiting,done}'
-      - name: Retrieve missing recent price observations only
+      - name: Retrieve missing daily prices only
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           set -euo pipefail
-          curl -fsS --max-time 310 -H "Authorization: Bearer $CRON_SECRET" 'https://app.haydosfx.com/api/cron/sync-cot?mode=prices-only' | jq -e 'select(.ok and .prices.ok and (has("cot")|not)) | .prices'
+          window=recent
+          if [[ "${{ inputs.backfill || (github.event_name == 'push' && contains(github.event.head_commit.message, '[backfill-daily]')) }}" == "true" ]]; then
+            window=five-years
+          fi
+          curl -fsS --max-time 310 -H "Authorization: Bearer $CRON_SECRET" "https://app.haydosfx.com/api/cron/sync-cot?mode=prices-only&history=$window" |
+            jq -e 'select(has("cot")|not) | .prices | ., (.ok and (.targets > 0) and (.observations > 0))'
+
