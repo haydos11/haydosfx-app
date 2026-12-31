@@ -271,7 +271,7 @@ export default function AnalyzeCotButton({
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-neutral-400">
                   Snapshot positioning brief
-                  {input.latestDate ? ` • Week of ${input.latestDate}` : ""}
+                  {input.latestDate ? ` • As of ${input.latestDate}` : ""}
                 </span>
               </span>
 
@@ -304,7 +304,8 @@ export default function AnalyzeCotButton({
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
             <MetricCard label="Latest Net" value={fmtNum(input.latestNet)} />
-            <MetricCard label="Weekly Change" value={fmtNum(input.weeklyChange)} />
+            <MetricCard label={`Prior · ${input.periods?.report?.days??"—"}d`} value={fmtNum(input.periods?.report?.net)} />
+            <MetricCard label="Exact 7d Δ" value={fmtNum(input.weeklyChange)} />
             <MetricCard label="Long %" value={fmtPct(input.longPct)} />
             <MetricCard label="Short %" value={fmtPct(input.shortPct)} />
             <MetricCard label="Net % OI" value={fmtPct(input.netPctOi)} />
@@ -314,7 +315,7 @@ export default function AnalyzeCotButton({
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <MetricCard label="USD Directional" value={fmtUsd(input.latestLargeUsd)} />
             <MetricCard
-              label="Weekly USD Change"
+              label="7d USD Δ"
               value={fmtUsd(input.weeklyLargeUsdChange)}
             />
             <MetricCard

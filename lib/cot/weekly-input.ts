@@ -20,6 +20,8 @@ export type TestSnapshotRow = {
   netContracts: number | null;
   prevNet: number | null;
   changePct: number | null;
+  periods?:import("@/lib/cot/periods").Periods;
+  reportChange:number|null;
   weeklyChange: number | null;
   netPctOi: number | null;
 
@@ -377,10 +379,7 @@ export function buildSnapshotAnalysisInput(
     : [];
 
   const path = getIndexedPath(row);
-  const weeklyUsdDirectionalChange =
-    row.usdDirectional != null && row.prevUsdDirectional != null
-      ? row.usdDirectional - row.prevUsdDirectional
-      : null;
+  const weeklyUsdDirectionalChange = row.periods?.week?.usd ?? null;
 
   const reactionType = deriveShiftAwareReaction(row);
 
@@ -399,7 +398,11 @@ export function buildSnapshotAnalysisInput(
 
     latestNet: row.netContracts,
     prevNet: row.prevNet,
+    periods:row.periods,
     weeklyChange: row.weeklyChange,
+    weeklyLongChange:row.periods?.week?.long??null,
+    weeklyShortChange:row.periods?.week?.short??null,
+    weeklyOiChange:row.periods?.week?.oi??null,
 
     longPct: row.longPct,
     shortPct: row.shortPct,
@@ -426,7 +429,7 @@ export function buildSnapshotAnalysisInput(
           weakerPeers,
           summary:
             fxPeers.length > 0
-              ? `${confirmationCount} FX confirmations and ${fadeCount} fades across peers this week, excluding MXN.`
+              ? `${confirmationCount} FX confirmations and ${fadeCount} fades across peers for this report, excluding MXN.`
               : null,
         }
       : null,
@@ -480,6 +483,7 @@ export function buildSnapshotAnalysisInput(
 }
 
 export type CotAnalysisInput = {
+  periods?: import("@/lib/cot/periods").Periods;
   asset: string;
   code: string;
   group?: string | null;
@@ -602,6 +606,7 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     range: input.range ?? null,
     isFx: input.isFx ?? null,
     latestDate: input.latestDate ?? null,
+    periods: input.periods ?? null,
 
     latestNet: input.latestNet ?? null,
     prevNet: input.prevNet ?? null,
@@ -659,8 +664,9 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     "```",
     "",
     "Interpretation priorities:",
-    "1. Explain speculative positioning direction, depth, and weekly change.",
-    "2. Explain the weekly change using only the fields provided. If long/short decomposition is missing, say the snapshot only shows net movement rather than full flow decomposition.",
+    "1. Give the net change since periods.report.from and the exact seven-day change since periods.target with dates and signed values. If periods.week is null say no exact weekly comparison. When they coincide state it once.",
+    "2. Use the actual report.days and weekdays (Mon-Fri, holidays included). Explain whether short-term and weekly changes agree or diverge. Do not add overlapping changes or infer acceleration from unequal intervals. Decompose long and short changes only where supplied. USD exposure can also change with price.",
+    "Prices are daily proxies, not intraday reactions. If unavailable, do not infer confirmation or a fade.",
     "3. Judge crowding/stretch using netPctOi, netPctGross, netRangePct, usdRangePct, and oiVsAvgPct only where available.",
     "4. Compare positioning with price reaction into release.",
     "5. For FX, prioritise indexed currency interpretation over raw pair interpretation.",
@@ -672,7 +678,7 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     "",
     "Write the output in these exact sections:",
     "### Positioning summary",
-    "### What changed this week",
+    "### Since the last report and over seven days",
     "### Crowd / stretch assessment",
     "### Price reaction into release",
     "### Relative strength / cross-market read",

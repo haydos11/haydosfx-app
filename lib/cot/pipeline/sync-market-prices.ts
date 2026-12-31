@@ -1,5 +1,6 @@
+import { publication } from "../periods";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { yahooCloseOn, inv } from "@/lib/pricing/yahoo";
+import { yahooCotClose as yahooCloseOn, inv } from "@/lib/pricing/yahoo";
 
 type PriceMapRow = {
   market_code: string;
@@ -78,15 +79,7 @@ function isoDate(input: string): string {
   return String(input).slice(0, 10);
 }
 
-function addUtcDays(dateStr: string, days: number): string {
-  const d = new Date(`${dateStr}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
-function getReleaseDate(reportDate: string): string {
-  return addUtcDays(reportDate, 3);
-}
 
 function applyPriceRules(
   rawClose: number | null,
@@ -166,7 +159,7 @@ async function fetchAllExistingPrices(
 
     const { data, error } = await supabase
       .from("cot_market_prices_daily")
-      .select("market_code, price_date")
+      .select("market_code, price_date").not("close","is",null).order("market_code").order("price_date")
       .in("market_code", marketCodes)
       .gte("price_date", minDate)
       .range(from, to);
@@ -211,7 +204,7 @@ async function fetchAllExistingFxIndexPrices(
   minDate: string
 ): Promise<ExistingFxIndexPriceRow[]> {
   const supabase = getSupabaseAdmin();
-  const pageSize = 2000;
+  const pageSize = 1000;
   let from = 0;
   let done = false;
   const allRows: ExistingFxIndexPriceRow[] = [];
@@ -221,7 +214,7 @@ async function fetchAllExistingFxIndexPrices(
 
     const { data, error } = await supabase
       .from("cot_fx_index_prices_daily")
-      .select("pair_code, price_date")
+      .select("pair_code, price_date").not("close","is",null).order("pair_code").order("price_date")
       .in("pair_code", pairCodes)
       .gte("price_date", minDate)
       .range(from, to);
@@ -359,10 +352,10 @@ export async function syncCotMarketPrices(
     if (!mapping) continue;
 
     const reportDate = isoDate(row.report_date);
-    const releaseDate = getReleaseDate(reportDate);
+    const releaseDate = publication(reportDate);
 
     neededFxDates.add(reportDate);
-    neededFxDates.add(releaseDate);
+    if(releaseDate<=cutoffRecent(0)) neededFxDates.add(releaseDate);
 
     const reportKey = `${row.market_code}__${reportDate}`;
     const releaseKey = `${row.market_code}__${releaseDate}`;
@@ -391,6 +384,7 @@ export async function syncCotMarketPrices(
       );
     }
 
+    if(releaseDate>cutoffRecent(0)) continue;
     if (existingSet.has(releaseKey)) {
       skippedReleaseForCurrentMarket += 1;
     } else {

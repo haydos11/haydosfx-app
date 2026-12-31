@@ -1,8 +1,9 @@
+import {comparisons, type Periods} from "@/lib/cot/periods";
 // app/api/cot/snapshot/route.ts
 import { NextResponse } from "next/server";
 import { MARKETS } from "@/lib/cot/markets";
 import { CONTRACT_SPECS } from "@/lib/cot/contracts";
-import { yahooCloseOn, inv } from "@/lib/pricing/yahoo";
+import { yahooCotClose as yahooCloseOn, inv } from "@/lib/pricing/yahoo";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ type Market = {
 };
 
 type OutRow = {
+  periods?: Periods;
   key: string;
   code: string;
   name: string;
@@ -184,7 +186,7 @@ function broadWhere(cftcName: string) {
   );
 }
 
-async function fetchLatestTwoRowsForMarket(cftcName: string): Promise<CftcRow[]> {
+async function fetchRecentReports(cftcName: string): Promise<CftcRow[]> {
   const select = [
     "report_date_as_yyyy_mm_dd",
     "market_and_exchange_names",
@@ -200,7 +202,7 @@ async function fetchLatestTwoRowsForMarket(cftcName: string): Promise<CftcRow[]>
 
   const url = `${CFTC_URL}?$select=${encodeURIComponent(select)}&$where=${encodeURIComponent(
     where
-  )}&$order=${encodeURIComponent("report_date_as_yyyy_mm_dd DESC")}&$limit=2`;
+  )}&$order=${encodeURIComponent("report_date_as_yyyy_mm_dd DESC")}&$limit=12`;
 
   const res = await fetch(url, {
     headers: { Accept: "application/json" },
@@ -219,11 +221,17 @@ export async function GET() {
   for (const m of MARKETS as Market[]) {
     let latest: CftcRow | undefined;
     let prev: CftcRow | undefined;
+    let periods: Periods | undefined;
 
     try {
-      const rows = await fetchLatestTwoRowsForMarket(m.cftcName);
+      const rows = await fetchRecentReports(m.cftcName);
       latest = rows[0];
-      prev = rows[1];
+      const series=rows.filter(r=>r.market_and_exchange_names===latest?.market_and_exchange_names && r.report_date_as_yyyy_mm_dd);
+      prev = series.find(r=>r.report_date_as_yyyy_mm_dd!.slice(0,10)<(latest?.report_date_as_yyyy_mm_dd??"").slice(0,10));
+      periods=comparisons(series.map(r=>({
+        date:r.report_date_as_yyyy_mm_dd!.slice(0,10),
+        net:r.noncomm_positions_long_all==null||r.noncomm_positions_short_all==null?null:num(r.noncomm_positions_long_all)-num(r.noncomm_positions_short_all),
+      }))).get(latest?.report_date_as_yyyy_mm_dd?.slice(0,10)??"");
     } catch (e) {
       out.push({
         key: m.key,
@@ -321,7 +329,7 @@ export async function GET() {
         px = 1;
       }
 
-      // Previous week's price (from previous CFTC row date)
+      // Prior report price (from previous CFTC row date)
       if (prevDate) {
         if (spec.price.kind === "yahoo") {
           const symbol = spec.price.symbol;
@@ -349,7 +357,7 @@ export async function GET() {
       code: m.code,
       name: m.name,
       group: m.group,
-      date,
+      date, periods,
 
       longPct,
       prevLongPct,

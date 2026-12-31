@@ -1,4 +1,6 @@
 "use client";
+import PeriodChanges from "@/components/cot/PeriodChanges";
+import type { Periods } from "@/lib/cot/periods";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -246,7 +248,7 @@ export default function TestCotPageClient() {
       <div className="grid gap-4 md:grid-cols-5">
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
           <div className="text-xs uppercase tracking-wide text-slate-400">
-            Latest week
+            Latest report
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-100">
             {date ?? "—"}
@@ -349,7 +351,7 @@ export default function TestCotPageClient() {
       </div>
 
       <div className="text-xs text-slate-400">
-        Latest DB-backed COT snapshot {date ? `• Week of ${date}` : ""}
+        Latest DB-backed COT snapshot {date ? `• As of ${date}` : ""}
         {loading ? " • loading..." : ""}
       </div>
 
@@ -369,7 +371,7 @@ export default function TestCotPageClient() {
                 <th className="px-4 py-3 text-left font-medium">Prev Short%</th>
                 <th className="px-4 py-3 text-left font-medium">Net Pos</th>
                 <th className="px-4 py-3 text-left font-medium">Prev Net</th>
-                <th className="px-4 py-3 text-left font-medium">Change</th>
+                <th className="px-4 py-3 text-left font-medium">Net Δ · from date</th><th className="px-4 py-3 text-left font-medium">Prior Δ %</th>
                 <th className="px-4 py-3 text-left font-medium">USD Notional</th>
                 <th className="px-4 py-3 text-left font-medium">Prev USD Notional</th>
                 <th className="px-4 py-3 text-left font-medium min-w-[260px]">
@@ -451,6 +453,7 @@ export default function TestCotPageClient() {
                     <td className="px-4 py-2.5 tabular-nums text-slate-400">
                       {fmtNum(r.prevNet)}
                     </td>
+                    <td className="px-4 py-2"><PeriodChanges periods={r.periods}/></td>
 
                     <td className="px-4 py-2.5">
                       <span
@@ -514,7 +517,7 @@ export default function TestCotPageClient() {
 
               {!loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={16} className="px-4 py-6 text-slate-400">
+                  <td colSpan={17} className="px-4 py-6 text-slate-400">
                     No results
                   </td>
                 </tr>

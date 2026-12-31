@@ -1,5 +1,7 @@
 // app/(dashboard)/cot/CotPageClient.tsx
 "use client";
+import PeriodChanges from "@/components/cot/PeriodChanges";
+import type { Periods } from "@/lib/cot/periods";
 
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import Link from "next/link";
@@ -47,6 +49,7 @@ function fmtUSD(x: number): string {
 }
 
 type SnapshotApiRow = {
+  periods?:Periods;
   key: string;
   code: string;
   name: string;
@@ -72,6 +75,7 @@ function pickNet(r: SnapshotApiRow): number | null {
 }
 
 type Row = {
+  periods?:Periods;
   key: string;
   sym: string;
   name: string;
@@ -126,16 +130,15 @@ export default function CotPageClient({ range }: { range: string }) {
     return snapRows
       .map((r) => {
         const mi = byKey.get(r.key);
-        if (!mi) return null;
+        if (!mi || !r.date) return null;
 
-        const net = pickNet(r);
+        const net = r.date ? pickNet(r) : null;
         const prev = r.prevNet ?? null;
 
         let changePct = 0;
         if (prev != null && prev !== 0 && net != null) {
           changePct = ((net - prev) / Math.abs(prev)) * 100;
-          if (changePct > 100) changePct = 100;
-          if (changePct < -100) changePct = -100;
+
         }
 
         const sentiment: Row["sentiment"] =
@@ -151,7 +154,7 @@ export default function CotPageClient({ range }: { range: string }) {
 
         return {
           key: r.key,
-          sym: mi.code,
+          sym: mi.code, periods:r.periods,
           name: mi.name + (mi.group === "FX" ? ` (${mi.code})` : ""),
           group: mi.group,
           sector: GROUP_LABEL[mi.group],
@@ -277,7 +280,7 @@ export default function CotPageClient({ range }: { range: string }) {
       {/* Table */}
       <section className="mt-8 min-w-0">
         <div className="mb-2 text-xs font-medium text-slate-400">
-          Recent COT Data Analysis {snapDate ? `• Week of ${snapDate}` : ""}{snapLoading ? " • loading…" : ""}
+          Recent COT Data Analysis {snapDate ? `• As of ${snapDate}` : ""}{snapLoading ? " • loading…" : ""}
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0b]">
@@ -289,7 +292,7 @@ export default function CotPageClient({ range }: { range: string }) {
             <table className="min-w-full text-sm">
               <thead>
                 <tr className="bg-white/[0.02] text-slate-400">
-                  {["Symbol","Name","Sector","Market","Sentiment","Long%","Prev Long%","Short%","Prev Short%","Net Pos","Prev Net","Change","USD Notional","Prev USD Notional"].map((h) => (
+                  {["Symbol","Name","Sector","Market","Sentiment","Long%","Prev Long%","Short%","Prev Short%","Net Pos","Prev Net","Net Δ · from date","Prior Δ %","USD Notional","Prev USD Notional"].map((h) => (
                     <th key={h} className="first:w-20 px-4 py-3 text-left font-medium">{h}</th>
                   ))}
                 </tr>
@@ -316,12 +319,13 @@ export default function CotPageClient({ range }: { range: string }) {
                       <td className="px-4 py-3"><Badge tone={biasTone}>{r.marketBias}</Badge></td>
                       <td className="px-4 py-3"><Badge tone={sentTone}>{r.sentiment}</Badge></td>
                       <td className="tabular-nums px-4 py-3 text-slate-200">{r.longPct.toFixed(2)}%</td>
-                      <td className="tabular-nums px-4 py-3 text-slate-400">{r.prevLongPct.toFixed(2)}%</td>
+                      <td className="tabular-nums px-4 py-3 text-slate-400">{r.periods?.report?r.prevLongPct.toFixed(2)+"%":"—"}</td>
                       <td className="tabular-nums px-4 py-3 text-slate-200">{r.shortPct.toFixed(2)}%</td>
-                      <td className="tabular-nums px-4 py-3 text-slate-400">{r.prevShortPct.toFixed(2)}%</td>
+                      <td className="tabular-nums px-4 py-3 text-slate-400">{r.periods?.report?r.prevShortPct.toFixed(2)+"%":"—"}</td>
                       <td className="tabular-nums px-4 py-3 text-slate-200">{r.netPos == null ? "—" : r.netPos.toLocaleString()}</td>
-                      <td className="tabular-nums px-4 py-3 text-slate-400">{r.prevNet == null ? "—" : r.prevNet.toLocaleString()}</td>
-                      <td className="px-4 py-3"><Badge tone={tone}>{r.changePct > 0 ? "+" : ""}{r.changePct.toFixed(2)}%</Badge></td>
+                      <td className="tabular-nums px-4 py-3 text-slate-400">{!r.periods?.report || r.prevNet == null ? "—" : r.prevNet.toLocaleString()}</td>
+                      <td className="px-4 py-3"><PeriodChanges periods={r.periods}/></td>
+                    <td className="px-4 py-3">{r.periods?.report?.netPct==null?"—":<Badge tone={tone}>{r.changePct > 0 ? "+" : ""}{r.changePct.toFixed(2)}%</Badge>}</td>
                       <td className="tabular-nums px-4 py-3 text-slate-200">{r.usdNotional == null ? "—" : fmtUSD(r.usdNotional)}</td>
                       <td className="tabular-nums px-4 py-3 text-slate-400">{r.prevUsdNotional == null ? "—" : fmtUSD(r.prevUsdNotional)}</td>
                     </tr>

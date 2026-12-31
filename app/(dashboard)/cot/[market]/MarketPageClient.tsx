@@ -1,4 +1,6 @@
 "use client";
+import PeriodChanges from "@/components/cot/PeriodChanges";
+import type { Periods } from "@/lib/cot/periods";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
@@ -9,6 +11,7 @@ import RangeControls from "../components/RangeControls";
 const CotCharts = dynamic(() => import("../components/CotCharts"), { ssr: false });
 
 type RecentRow = {
+  periods?: Periods;
   date: string;
   open_interest: number | null;
 
@@ -527,7 +530,7 @@ export default function MarketPageClient({
                           className="border-t border-white/5 hover:bg-white/[0.03]"
                         >
                           <td className="whitespace-nowrap px-4 py-3 text-slate-200">
-                            <div>{r.date}</div>
+                            <div className="mb-1">{r.date}</div><PeriodChanges periods={r.periods}/>
                             <div className="mt-0.5 text-[11px] text-slate-500">
                               {r.positioning ?? "—"}
                             </div>

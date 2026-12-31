@@ -1,3 +1,4 @@
+import { comparisons,historyPoint,shift,trailing52,publication } from "@/lib/cot/periods";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { resolveMarket } from "@/lib/cot/markets";
@@ -187,7 +188,7 @@ export async function GET(
 
     const recentCountRaw = Number(req.nextUrl.searchParams.get("recent") ?? "12");
     const recentCount = Number.isFinite(recentCountRaw)
-      ? Math.max(12, Math.min(52, Math.floor(recentCountRaw)))
+      ? Math.max(12, Math.min(104, Math.floor(recentCountRaw)))
       : 12;
 
     const supabase = getSupabaseAdmin();
@@ -196,20 +197,26 @@ export async function GET(
       ? "cot_usd_basket_history_serving"
       : "cot_market_history_serving";
 
-    let query = supabase
-      .from(sourceTable)
-      .select("*")
-      .eq("market_code", dbCode)
-      .order("report_date", { ascending: true });
-
-    if (startDate) {
-      query = query.gte("report_date", startDate);
+    // Load enough history for exact baselines even on YTD and short views.
+    const all:ServingRow[]=[];
+    const floor=shift(new Date().toISOString().slice(0,10),-400);
+    for(let offset=0;;offset+=500){
+      let query=supabase.from(sourceTable).select("*").eq("market_code",dbCode).order("report_date");
+      if(startDate) query=query.gte("report_date",shift(startDate,-21)<floor?shift(startDate,-21):floor);
+      const {data,error}=await query.range(offset,offset+499);
+      if(error) throw new Error(error.message);
+      all.push(...((data??[]) as ServingRow[]));
+      if(!data || data.length<500) break;
     }
-
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
-
-    const rows = (data ?? []) as ServingRow[];
+    for (const r of all) {
+      if(r.report_date>="2026-12-14" && r.release_date!==publication(r.report_date)) {
+        r.release_price=null; r.reaction_move_pct=null; r.reaction_direction=null;
+        r.reaction_type=null; r.release_to_next_report_move_pct=null; r.release_date=null;
+      }
+    }
+    const points=all.map(historyPoint);
+    const windows=comparisons(points);
+    const rows=all.filter(r=>!startDate || r.report_date>=startDate);
 
     if (!rows.length) {
       return NextResponse.json(
@@ -301,8 +308,8 @@ export async function GET(
       .slice()
       .reverse()
       .slice(0, recentCount)
-      .map((row, idx, arr) => {
-        const prevRow = arr[idx + 1] ?? null;
+      .map((row, idx) => {
+        const prevRow = all[all.length-idx-2] ?? null;
 
         const netNc = toNum(row.net_noncommercial);
         const netSm = toNum(row.net_nonreportable) ?? 0;
@@ -400,6 +407,7 @@ export async function GET(
 
         return {
           date: isoDate(row.report_date),
+          periods:windows.get(isoDate(row.report_date)),
           release_date: row.release_date ? isoDate(row.release_date) : null,
           next_report_date: row.next_report_date ? isoDate(row.next_report_date) : null,
 
@@ -438,7 +446,7 @@ export async function GET(
           positioning: row.position_trend,
 
           move_pct_report_to_release: toNum(row.reaction_move_pct),
-          move_pct_release_to_next_report: toNum(row.release_to_next_report_move_pct),
+          move_pct_release_to_next_report: row.next_report_date && row.release_date && row.next_report_date>row.release_date ? toNum(row.release_to_next_report_move_pct) : null,
           move_pct_report_to_next_report: toNum(row.report_to_next_report_move_pct),
 
           price_direction: row.reaction_direction,
@@ -507,6 +515,7 @@ export async function GET(
       reaction,
 
       recent,
+      trailing:trailing52(points),
       updated: new Date().toISOString(),
       range: {
         label: range,

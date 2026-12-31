@@ -30,6 +30,7 @@ type AnalyzeResponse = {
 };
 
 export type CotAnalysisInput = {
+  periods?: import("@/lib/cot/periods").Periods;
   asset: string;
   code: string;
   group?: string | null;
@@ -100,6 +101,7 @@ function buildLeanPrompt(input: CotAnalysisInput) {
     code: input.code,
     isFx: input.isFx ?? null,
     latestDate: input.latestDate ?? null,
+    periods: input.periods ?? null,
 
     latestNet: input.latestNet ?? null,
     prevNet: input.prevNet ?? null,
@@ -151,8 +153,9 @@ function buildLeanPrompt(input: CotAnalysisInput) {
     "```",
     "",
     "Interpretation priorities:",
-    "1. Explain speculative positioning direction, depth, and weekly change.",
-    "2. Explain whether the weekly change came from long build, short build, covering, or reduced participation.",
+    "1. Give the net change since periods.report.from and the exact seven-day change since periods.target with dates and signed values. If periods.week is null say no exact weekly comparison. When they coincide state it once.",
+    "2. Use the actual report.days and weekdays (Mon-Fri, holidays included). Explain whether short-term and weekly changes agree or diverge. Do not add overlapping changes or infer acceleration from unequal intervals. Decompose long and short changes only where supplied. USD exposure can also change with price.",
+    "Prices are daily proxies, not intraday reactions. If unavailable, do not infer confirmation or a fade.",
     "3. Judge crowding/stretch using netPctOi, netPctGross, netRangePct, usdRangePct, and oiVsAvgPct where available.",
     "4. Compare positioning with price reaction into release.",
     "5. For FX, prioritise indexed currency interpretation over raw pair interpretation.",
@@ -162,7 +165,7 @@ function buildLeanPrompt(input: CotAnalysisInput) {
     "",
     "Write the output in these exact sections:",
     "### Positioning summary",
-    "### What changed this week",
+    "### Since the last report and over seven days",
     "### Crowd / stretch assessment",
     "### Price reaction into release",
     "### Relative strength / cross-market read",
@@ -392,7 +395,7 @@ export default function AnalyzeCotButton({
                 </span>
                 <span className="mt-0.5 block truncate text-xs text-neutral-400">
                   COT analyst positioning brief
-                  {input.latestDate ? ` • Week of ${input.latestDate}` : ""}
+                  {input.latestDate ? ` • As of ${input.latestDate}` : ""}
                 </span>
               </span>
 
@@ -425,7 +428,8 @@ export default function AnalyzeCotButton({
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
             <MetricCard label="Latest Net" value={fmtNum(input.latestNet)} />
-            <MetricCard label="Weekly Change" value={fmtNum(input.weeklyChange)} />
+            <MetricCard label={`Prior · ${input.periods?.report?.days??"—"}d`} value={fmtNum(input.periods?.report?.net)} />
+            <MetricCard label="Exact 7d Δ" value={fmtNum(input.weeklyChange)} />
             <MetricCard label="Gross" value={fmtNum(input.grossContracts)} />
             <MetricCard label="Net % OI" value={fmtPct(input.netPctOi)} />
             <MetricCard label="Net % Gross" value={fmtPct(input.netPctGross)} />

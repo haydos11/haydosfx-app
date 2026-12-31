@@ -52,25 +52,17 @@ export async function GET(req: NextRequest) {
     const range = (req.nextUrl.searchParams.get("range") ?? "1y").toLowerCase();
     const startDate = cutoffFor(range);
 
-    let query = supabase
-      .from("cot_market_history_serving")
-      .select(`
-        report_date,
-        market_code,
-        usd_signed_exposure
-      `)
-      .in("market_code", FX_CODES)
-      .order("report_date", { ascending: true });
-
-    if (startDate) {
-      query = query.gte("report_date", startDate);
+    const rows:Row[]=[];
+    for(let offset=0;;offset+=500){
+      let query=supabase.from("cot_market_history_serving")
+        .select("report_date,market_code,usd_signed_exposure").in("market_code",FX_CODES)
+        .order("report_date").order("market_code");
+      if(startDate) query=query.gte("report_date",startDate);
+      const {data,error}=await query.range(offset,offset+499);
+      if(error) throw new Error(error.message);
+      rows.push(...((data??[]) as Row[]));
+      if(!data || data.length<500) break;
     }
-
-    const { data, error } = await query;
-
-    if (error) throw new Error(error.message);
-
-    const rows = (data ?? []) as Row[];
 
     const byDate = new Map<string, Record<string, number | null>>();
 

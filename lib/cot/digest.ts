@@ -1,3 +1,5 @@
+import { readSnapshot } from "./read-snapshot";
+import type { Periods } from "./periods";
 import crypto from "crypto";
 import { getCotStore } from "@/lib/cot/store";
 import { normalizeIdeaText, type TradeDirection } from "@/lib/fx/symbols";
@@ -221,7 +223,7 @@ function splitDigestSections(fullText: string) {
 }
 
 function buildDiscordText(analysisDate: string, fullText: string) {
-  const header = `**Weekly FX Positioning Digest — ${analysisDate}**`;
+  const header = `**FX positioning · as of ${analysisDate}**`;
   const body = fullText.trim();
   return `${header}\n\n${body}`;
 }
@@ -281,12 +283,14 @@ function normalizeDigestTradeIdeaLines(fullText: string): string {
 
 export async function generateDigest({
   weeklyCodes,
+  periodRows,
   analysisDate,
   force = false,
 }: {
   analysisDate?: string;
   force?: boolean;
   weeklyCodes?: string[];
+  periodRows?: {code:string;periods?:Periods}[];
 }) {
   const dateToUse = analysisDate ?? (await getLatestAnalysisDate());
   if (!dateToUse) {
@@ -303,9 +307,12 @@ export async function generateDigest({
     throw new Error(`No completed cached analyses found for ${dateToUse}.`);
   }
 
+  const periodSource = periodRows ?? (await readSnapshot()).rows.filter(r=>
+    r.date===dateToUse && rows.some(a=>a.asset_code===r.code));
+  const windows = periodSource.map(r=>({code:r.code,periods:r.periods})).sort((a,b)=>a.code.localeCompare(b.code));
   const inputHash = sha1(
     stableStringify({
-      analysisDate: dateToUse,
+      analysisDate: dateToUse, windows,
       promptVersion: ANALYSIS_PROMPT_VERSION,
       digestVersion: DIGEST_VERSION,
       rows: rows.map((row) => ({
@@ -327,6 +334,7 @@ export async function generateDigest({
     return { row: existing, cached: true as const };
   }
 
+  if (existing?.posted_to_discord_at) return {row:existing,cached:true as const};
   const compactRows = rows.map((row) => ({
     asset_code: row.asset_code,
     asset_name: row.asset_name,
@@ -338,6 +346,7 @@ export async function generateDigest({
     "You are a senior macro FX strategist writing an internal desk digest.",
     "Use only the provided cached per-currency analyses.",
     "Do not invent data or mention missing currencies unless the evidence is present.",
+    "Separate the prior report change from the exact seven-day change. Highlight divergences. Use positioning dates, never assume fixed reporting gaps. Avoid claims about missing weekly data, acceleration across uneven gaps or unverified price reactions.",
     "Prioritise tradeable ideas, cross-currency relative value, crowding risks, and broad USD implications.",
     "",
     "Write the output in these exact sections:",
@@ -362,6 +371,7 @@ export async function generateDigest({
     `Analysis date: ${dateToUse}`,
     `Prompt version: ${ANALYSIS_PROMPT_VERSION}`,
     "",
+    "Dated changes (authoritative where available):", JSON.stringify(windows??[]),
     "Cached analyses JSON:",
     "```json",
     JSON.stringify(compactRows, null, 2),
@@ -382,7 +392,16 @@ export async function generateDigest({
       signal: ac.signal,
     });
 
-    const fullText = normalizeDigestTradeIdeaLines(rawText);
+    const signed=(v:number|null|undefined)=>v==null?"n/a":v.toLocaleString("en-GB",{signDisplay:"exceptZero"});
+    const p=windows?.[0]?.periods;
+    const comparison=p?.report && windows.every(r=>r.periods?.report?.from===p.report?.from) ? [
+      "**Net speculative contracts**",
+      "Prior "+p.report.from+" → "+dateToUse+" ("+p.report.days+" calendar days, "+p.report.weekdays+" weekdays incl. holidays)",
+      "7d baseline "+p.target+" · n/a = no exact comparison",
+      ...windows.map(r=>r.code+"  ·  Prior "+signed(r.periods?.report?.net)+"  |  7d "+signed(r.periods?.week?.net)),
+      ""
+    ].join("\n")+"\n" : "";
+    const fullText = comparison + normalizeDigestTradeIdeaLines(rawText);
     const { digestText, tradeIdeasText } = splitDigestSections(fullText);
     const discordText = buildDiscordText(dateToUse, fullText);
 
@@ -395,6 +414,7 @@ export async function generateDigest({
       source_row_count: rows.length,
       input_hash: inputHash,
       source_summary: {
+        windows,
         asset_codes: rows.map((r) => r.asset_code),
         row_count: rows.length,
       },

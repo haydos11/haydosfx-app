@@ -608,16 +608,16 @@ export default function AdminMarketResearchPage() {
 
   const combinedPromptPack = React.useMemo(() => {
     const sections: string[] = [
-      "You are helping me build late-week FX trade ideas.",
-      "Use the inherited COT bias, the prior week price/COT interpretation, and the current market context together.",
+      "You are helping me build next-release FX trade ideas.",
+      "Use the inherited COT bias, the prior-report and exact seven-day positioning changes, and the current market context together.",
       "Assess whether the current Mon-Wed macro context confirms or conflicts with the inherited positioning story.",
-      "Then produce the best trend, pullback, or relative-value ideas for later in the week before fresh COT is released.",
+      "Then produce the best trend, pullback, or relative-value ideas for before the next COT release.",
       "",
       "Output:",
       "1. broad desk view",
       "2. strongest inherited themes",
       "3. whether market context confirms or weakens them",
-      "4. best late-week FX trade ideas",
+      "4. best next-release FX trade ideas",
       "5. key risks / invalidation points",
       "",
       "=== INHERITED COT BIAS ===",
@@ -660,7 +660,7 @@ export default function AdminMarketResearchPage() {
         : "Inherited laggards not extracted yet.",
       `Current context regime: ${contextRegime}.`,
       topIdeas.length
-        ? `Top late-week ideas: ${topIdeas.slice(0, 4).join(" | ")}`
+        ? `Top ideas: ${topIdeas.slice(0, 4).join(" | ")}`
         : "No trade ideas extracted yet.",
     ].join("\n\n");
   }, [contextRegime, deskTone.label, strongestWeakest, topIdeas]);
@@ -679,7 +679,7 @@ export default function AdminMarketResearchPage() {
             <span>Market Research Control Room</span>
           </div>
           <h2 className="mt-3 text-2xl font-semibold tracking-tight text-white">
-            Weekly handover and late-week trade idea workstation
+            COT report handover and trade ideas
           </h2>
           <p className="mt-2 max-w-4xl text-sm leading-6 text-neutral-400">
             Read inherited positioning, map the current macro regime, and build cleaner
@@ -1049,7 +1049,7 @@ export default function AdminMarketResearchPage() {
                   </div>
 
                   <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-                    <div className="mb-3 text-sm font-medium text-neutral-300">Late-week focus</div>
+                    <div className="mb-3 text-sm font-medium text-neutral-300">Until the next report</div>
                     <div className="space-y-2">
                       {topIdeas.length ? (
                         topIdeas.slice(0, 4).map((idea, i) => (

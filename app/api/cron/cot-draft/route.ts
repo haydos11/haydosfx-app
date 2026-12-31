@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     if (step==="digest") {
       if (missing.length || completed.length !== currencies.length)
         return NextResponse.json({ok:false,missing,review:true},{status:409});
-      const {row} = await generateDigest({analysisDate:date,weeklyCodes:currencies});
+      const {row} = await generateDigest({analysisDate:date,weeklyCodes:currencies,periodRows:fx});
       if (row.status !== "completed" || !row.digest_text?.trim() || !row.discord_text?.trim())
         throw new Error("Incomplete draft");
       await postDigestToDiscord({analysisDate:date,reviewedText:row.discord_text});
@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
     if (seen.error || pricing.error || previous.error) throw new Error("Date verification failed");
     const firstSeen = String(seen.data?.[0]?.finished_at ?? "").slice(0,10);
     const prev = String(previous.data?.[0]?.report_date ?? "");
+    if (!prev || fx.some(r=>r.periods?.report?.from!==prev)) throw new Error("Uneven FX coverage");
     const priceOK = !!firstSeen && pricing.data?.length===7 && pricing.data.every(
       x => x.release_date===firstSeen && x.release_price_date===firstSeen && x.report_price_date===date
     ) && fx.every(r=>[r.reportPrice,r.releasePrice,r.movePct].every(Number.isFinite));
@@ -74,7 +75,7 @@ export async function POST(req: NextRequest) {
       method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+secret},
       body:JSON.stringify({click:true,force:false,noStyle:true,asset:input.asset,
         code:step,latestDate:date,inputSnapshot:input,testPrompt:buildLeanPrompt(input) + "\n" +
-          "Timing rule: change means change since the previous report " + prev + ", not necessarily seven days. " +
+          "Prior report as of " + prev + ". Seven-day change uses the exact prior-week snapshot only. " +
           (priceOK ? "Use daily prices as proxies only." : "Price timing is unverified. State that reaction is unavailable. Do not claim confirmation or a fade.")})
     }));
     const result = await response.json();

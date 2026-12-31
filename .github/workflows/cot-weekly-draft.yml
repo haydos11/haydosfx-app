@@ -1,4 +1,4 @@
-name: Weekly COT Discord delivery
+name: COT Discord delivery per release
 on:
   schedule:
     - cron: '17 0,12 * * *'
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Resume weekly market analyses and publish the complete weekly digest
+      - name: Resume weekly market analyses and publish each complete report
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         shell: bash

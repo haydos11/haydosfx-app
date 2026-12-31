@@ -1,7 +1,8 @@
+import { comparisons, publication, shift, type Periods } from "@/lib/cot/periods";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveMarket } from "@/lib/cot/markets";
 import { CONTRACT_SPECS } from "@/lib/cot/contracts";
-import { yahooCloseOn, inv } from "@/lib/pricing/yahoo";
+import { yahooCotClose as yahooCloseOn, inv } from "@/lib/pricing/yahoo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ type SentimentKind =
   | null;
 
 type RecentRow = {
+  periods?:Periods;
   date: string;
   open_interest: number | null;
 
@@ -102,15 +104,7 @@ function isoDate(v: string) {
   return String(v).slice(0, 10);
 }
 
-function addUtcDays(dateStr: string, days: number): string {
-  const d = new Date(`${dateStr}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
-function getReleaseDate(reportDate: string): string {
-  return addUtcDays(reportDate, 3);
-}
 
 function cutoffFor(range: string): string | null {
   const now = new Date();
@@ -432,7 +426,13 @@ export async function GET(
       return NextResponse.json({ error: `No contract spec for ${info.key}` }, { status: 404 });
     }
 
-    const rows = await fetchHistoricalRows(info.cftcName, startDate);
+    const raw = await fetchHistoricalRows(info.cftcName,startDate ? shift(startDate,-21) : null);
+    const series=raw.filter(r=>r.market_and_exchange_names===raw.at(-1)?.market_and_exchange_names && r.report_date_as_yyyy_mm_dd);
+    const reports=[...new Map(series.map(r=>[isoDate(r.report_date_as_yyyy_mm_dd!),r])).values()];
+    const periods=comparisons(reports.map(r=>({date:isoDate(r.report_date_as_yyyy_mm_dd!),
+      net:r.noncomm_positions_long_all==null||r.noncomm_positions_short_all==null ? null :
+        Number(r.noncomm_positions_long_all)-Number(r.noncomm_positions_short_all)})));
+    const rows=reports.filter(r=>!startDate || isoDate(r.report_date_as_yyyy_mm_dd!)>=startDate);
 
     if (!rows.length) {
       return NextResponse.json({ error: "No rows found" }, { status: 404 });
@@ -466,7 +466,7 @@ export async function GET(
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const prevRow = i > 0 ? rows[i - 1] : null;
+      const prevRow = reports[reports.length-rows.length+i-1] ?? null;
 
       const date = isoDate(row.report_date_as_yyyy_mm_dd ?? "");
       if (!date) continue;
@@ -490,7 +490,7 @@ export async function GET(
 
       const dLarge = prevNcNet == null ? null : ncNet - prevNcNet;
 
-      const releaseDate = getReleaseDate(date);
+      const releaseDate = publication(date);
 
       const pxReport = await getUsdPerUnitCached(spec, date, priceCache);
       const pxRelease = await getUsdPerUnitCached(spec, releaseDate, priceCache);
@@ -550,7 +550,7 @@ export async function GET(
       const pxReport = await getUsdPerUnitCached(spec, rowDate, priceCache);
       const pxRelease = await getUsdPerUnitCached(
         spec,
-        getReleaseDate(rowDate),
+        publication(rowDate),
         priceCache
       );
 
@@ -558,7 +558,7 @@ export async function GET(
       const cmUsd = pxReport == null ? null : cmNet * spec.contractSize * pm * pxReport;
       const smUsd = pxReport == null ? null : smNet * spec.contractSize * pm * pxReport;
 
-      const next = recentBase[i + 1];
+      const next = reports[reports.length-i-2];
       const nextNcNet =
         next == null
           ? null
@@ -575,6 +575,7 @@ export async function GET(
 
       recent.push({
         date: rowDate,
+        periods: periods.get(rowDate),
         open_interest: num(row.open_interest_all),
 
         large_spec_net: ncNet,

@@ -1,4 +1,6 @@
 "use client";
+import PeriodChanges from "@/components/cot/PeriodChanges";
+import type { Periods } from "@/lib/cot/periods";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -8,6 +10,7 @@ import CotCharts from "@/app/(dashboard)/cot/components/CotCharts";
 import AnalyzeCotButton from "./AnalyzeCotButton";
 
 type RecentRow = {
+  periods?: Periods;
   date: string;
   release_date?: string | null;
   next_report_date?: string | null;
@@ -81,6 +84,7 @@ type RecentRow = {
 };
 
 type MarketApiResponse = {
+  trailing:{net:number[];usd:number[];oi:number[]};
   market: {
     key: string;
     code: string;
@@ -116,7 +120,7 @@ type MarketApiResponse = {
 };
 
 const RANGES = ["1y", "ytd", "3y", "5y", "max"] as const;
-const RECENT_ROW_OPTIONS = [12, 26, 52] as const;
+const RECENT_ROW_OPTIONS = [12, 26, 52, 104] as const;
 
 function fmtNum(v: number | null | undefined) {
   if (v == null) return "—";
@@ -268,7 +272,7 @@ function grossPositionHelpText(isSyntheticUsd: boolean) {
 }
 
 function rangeHelpText(label: string) {
-  return `${label} compares the current reading to the last 52 weeks of data visible on this page.`;
+  return `${label} compares the current reading to the trailing 52 weeks of reports, independent of chart range.`;
 }
 
 function getDisplayReportPrice(row: RecentRow, isFx: boolean) {
@@ -496,7 +500,7 @@ function DepthUsdCard({
     <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-slate-400">
         <span>{label}</span>
-        <TooltipInfo text="Top line shows net USD positioning. Second line shows weekly change in net USD. Bottom rows show gross USD depth and gross contracts, each with weekly change and ROC." />
+        <TooltipInfo text="Top line shows net USD positioning. Second line shows change since the prior report in net USD. Bottom rows show gross USD depth and gross contracts, each with change since the prior report and ROC." />
       </div>
 
       <div className="mt-2 text-lg font-semibold text-slate-100">
@@ -654,14 +658,7 @@ export default function TestMarketPageClient({
         ? (latest.large_spec_net / grossContracts) * 100
         : null;
 
-    const netSeries = data.large.filter((v) => Number.isFinite(v));
-    const usdSeries = (data.large_usd ?? []).filter(
-      (v): v is number => v != null && Number.isFinite(v)
-    );
-    const oiSeries = data.open_interest.filter(
-      (v): v is number => v != null && Number.isFinite(v)
-    );
-
+    const {net:netSeries,usd:usdSeries,oi:oiSeries}=data.trailing;
     const net52wHigh = isSyntheticUsd
       ? (usdSeries.length ? Math.max(...usdSeries) : null)
       : (netSeries.length ? Math.max(...netSeries) : null);
@@ -734,7 +731,8 @@ export default function TestMarketPageClient({
       latestNet: latest.large_spec_net,
       prevNet:
         latest.d_large != null ? latest.large_spec_net - latest.d_large : null,
-      weeklyChange: latest.d_large ?? null,
+      periods:latest.periods,
+      weeklyChange: latest.periods?.week?.net ?? null,
 
       longPct,
       shortPct,
@@ -750,16 +748,16 @@ export default function TestMarketPageClient({
       grossContracts,
       netPctGross,
 
-      weeklyLongChange: latest.d_large_long ?? null,
-      weeklyShortChange: latest.d_large_short ?? null,
-      weeklyOiChange: latest.d_oi ?? null,
+      weeklyLongChange: latest.periods?.week?.long ?? null,
+      weeklyShortChange: latest.periods?.week?.short ?? null,
+      weeklyOiChange: latest.periods?.week?.oi ?? null,
 
       latestLargeUsd: latest.large_spec_net_usd ?? null,
       latestSmallUsd: latest.small_traders_net_usd ?? null,
       latestCommUsd: latest.commercials_net_usd ?? null,
-      weeklyLargeUsdChange: latest.d_large_usd ?? null,
-      weeklySmallUsdChange: latest.d_small_usd ?? null,
-      weeklyCommUsdChange: latest.d_comm_usd ?? null,
+      weeklyLargeUsdChange: latest.periods?.week?.usd ?? null,
+      weeklySmallUsdChange: latest.periods?.week?.smallUsd ?? null,
+      weeklyCommUsdChange: latest.periods?.week?.commUsd ?? null,
 
       reportPrice: latest.report_price ?? null,
       releasePrice: latest.release_price ?? null,
@@ -810,14 +808,7 @@ export default function TestMarketPageClient({
         ? (latestNet / latestOi) * 100
         : null;
 
-    const netSeries = data.large.filter((v) => Number.isFinite(v));
-    const usdSeries = (data.large_usd ?? []).filter(
-      (v): v is number => v != null && Number.isFinite(v)
-    );
-    const oiSeries = data.open_interest.filter(
-      (v): v is number => v != null && Number.isFinite(v)
-    );
-
+    const {net:netSeries,usd:usdSeries,oi:oiSeries}=data.trailing;
     const net52wHigh = isSyntheticUsd
       ? (usdSeries.length ? Math.max(...usdSeries) : null)
       : (netSeries.length ? Math.max(...netSeries) : null);
@@ -980,6 +971,10 @@ export default function TestMarketPageClient({
 
       {latest && derivedStats ? (
         <>
+          <div className="mb-4 rounded-xl border border-white/10 p-4">
+            <div className="mb-2 text-sm text-slate-300">{isSyntheticUsd?"Basket USD":"Large spec net contracts"} · as of {latest.date}</div>
+            <PeriodChanges periods={latest.periods} usd={isSyntheticUsd}/>
+          </div>
           <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
             <StatCard
               label="Positioning"
@@ -988,7 +983,7 @@ export default function TestMarketPageClient({
             />
 
             <StatCard
-              label="Weekly shift"
+              label={`Report shift · ${latest.periods?.report?.days ?? "—"}d`}
               value={
                 <Badge tone={toneFromPositioningShift(latest.bias, latest.d_large)}>
                   {latestShift}
@@ -1072,7 +1067,7 @@ export default function TestMarketPageClient({
             />
 
             <StatCard
-              label={isSyntheticUsd ? "Weekly USD delta" : "Large specs USD"}
+              label={isSyntheticUsd ? "Prior report USD Δ" : "Large specs USD"}
               value={
                 isSyntheticUsd
                   ? fmtUsd(latest.d_large_usd)
@@ -1190,7 +1185,7 @@ export default function TestMarketPageClient({
 
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0b]">
         <div className="border-b border-white/10 px-4 py-3 text-sm text-slate-300">
-          Recent positioning + pricing
+          Recent positioning · net changes vs prior report and exactly seven days earlier
         </div>
 
         <div className="overflow-x-auto">
@@ -1253,7 +1248,7 @@ export default function TestMarketPageClient({
                     key={r.date}
                     className="border-t border-white/5 align-top hover:bg-white/[0.03]"
                   >
-                    <td className="px-4 py-3 text-slate-200 whitespace-nowrap">{r.date}</td>
+                    <td className="px-4 py-3 text-slate-200 whitespace-nowrap">{r.date}<PeriodChanges periods={r.periods} usd={isSyntheticUsd}/></td>
 
                     <td className="px-4 py-3 align-top">
                       <PositioningCell row={r} />

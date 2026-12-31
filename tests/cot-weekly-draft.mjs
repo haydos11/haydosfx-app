@@ -7,17 +7,17 @@ import * as plan from '../lib/cot/weekly-plan.ts';
 import * as inputs from '../lib/cot/weekly-input.ts';
 
 test('Weekly COT resumes partial runs and delivers once', async () => {
-  const date = '2027-01-05';
+  const date = '2027-01-06';
   const rows = plan.currencies.map((code,i)=>({
     code, name:code, market_code:plan.contracts[i], group:'FX', date,
-    prevNet:20, netContracts:i*100, weeklyChange:i-3, usdDirectional:500, prevUsdDirectional:350,
+    prevNet:20, netContracts:i*100, periods:{date,report:{from:"2027-01-04",days:2,net:i-3},week:null,target:"2026-12-30"},reportChange:i-3,weeklyChange:null, usdDirectional:500, prevUsdDirectional:350,
     netPctOi:10, longPct:55, shortPct:45, reportPrice:1, releasePrice:1.01, movePct:1,
     positionBias:'Bullish', sentiment:'Increasing Bullish'
   }));
   const source=stripTypeScriptTypes(readFileSync(new URL('../app/api/cron/cot-draft/route.ts', import.meta.url),'utf8'));
   let posts=0;
   let completed=[], draft=null, calls=0, digests=0;
-  const query={select:()=>query,in:()=>query,eq:()=>query,lt:()=>query,order:()=>query,limit:()=>({data:[{report_date:date}]})};
+  const query={select:()=>query,in:()=>query,eq:()=>query,lt:()=>({order:()=>({limit:()=>({data:[{report_date:"2027-01-04"}]})})}),order:()=>query,limit:()=>({data:[{report_date:date}]})};
   const deps={Date:{now:()=>Date.parse(date)},postDigestToDiscord:({reviewedText})=>{assert.equal(reviewedText,"Draft");posts++;draft.posted_to_discord_at=date;},...plan,...inputs,NextResponse:Response,NextRequest:Request,
     process:{env:{CRON_SECRET:'test'}},getSupabaseAdmin:()=>({from:()=>query}),
     getDigestRow:()=>draft,getCompletedAnalysesForDate:()=>completed,
@@ -29,6 +29,8 @@ test('Weekly COT resumes partial runs and delivers once', async () => {
       const body=await req.json();
       assert.ok(body.testPrompt.includes(body.code));
       assert.equal(body.inputSnapshot.movePct,null);
+      assert.equal(body.inputSnapshot.periods.report.days,2);
+      assert.equal(body.inputSnapshot.weeklyChange,null);
       assert.equal(body.inputSnapshot.latestDate,date);
       calls++;
       if (calls===2) return Response.json({ok:false});

@@ -1,3 +1,4 @@
+import { comparisons, historyPoint, shift, publication } from "./periods";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MARKETS, type MarketInfo } from "@/lib/cot/markets";
 
@@ -5,6 +6,8 @@ type SnapshotRow = {
   market_code: string;
   market_name: string;
   report_date: string;
+  report_price_date:string|null;
+  release_price_date:string|null;
   category: string | null;
 
   long_pct: number | null;
@@ -14,7 +17,7 @@ type SnapshotRow = {
 
   net_noncommercial: number | null;
   prev_net_noncommercial: number | null;
-  weekly_change_noncommercial: number | null;
+  d_net_noncommercial: number | null;
   change_pct: number | null;
   net_noncommercial_pct_oi: number | null;
 
@@ -98,7 +101,7 @@ function normalizeBias(
 function positioningSentiment(
   trend: string | null,
   bias: string | null,
-  weeklyChange: number | null
+  reportChange: number | null
 ): string | null {
   if (trend) {
     if (/increasing bullish/i.test(trend)) return "Increasing Bullish";
@@ -112,18 +115,18 @@ function positioningSentiment(
   const normalized = normalizeBias(bias);
   if (!normalized) return null;
 
-  if (weeklyChange == null || weeklyChange === 0) {
+  if (reportChange == null || reportChange === 0) {
     if (normalized === "bullish") return "Flat Bullish";
     if (normalized === "bearish") return "Flat Bearish";
     return "Neutral";
   }
 
   if (normalized === "bullish") {
-    return weeklyChange > 0 ? "Increasing Bullish" : "Less Bullish";
+    return reportChange > 0 ? "Increasing Bullish" : "Less Bullish";
   }
 
   if (normalized === "bearish") {
-    return weeklyChange < 0 ? "Increasing Bearish" : "Less Bearish";
+    return reportChange < 0 ? "Increasing Bearish" : "Less Bearish";
   }
 
   return "Neutral";
@@ -143,7 +146,7 @@ export async function readSnapshot() {
       .select(`
         market_code,
         market_name,
-        report_date,
+        report_date,report_price_date,release_price_date,
         category,
         long_pct,
         prev_long_pct,
@@ -151,7 +154,7 @@ export async function readSnapshot() {
         prev_short_pct,
         net_noncommercial,
         prev_net_noncommercial,
-        weekly_change_noncommercial,
+        d_net_noncommercial,
         change_pct,
         net_noncommercial_pct_oi,
         usd_signed_exposure,
@@ -168,7 +171,19 @@ export async function readSnapshot() {
 
     if (error) throw new Error(error.message);
 
-    const rows = ((data ?? []) as SnapshotRow[]).map((r) => {
+    const snapshot = (data ?? []) as SnapshotRow[];
+    const end = snapshot.map(r=>r.report_date).sort().at(-1);
+    if (!end) throw new Error("No COT snapshots available");
+    const history = await supabase.from("cot_market_history_serving")
+      .select("market_code,report_date,net_noncommercial,long_noncommercial,short_noncommercial,oi_total,usd_signed_exposure")
+      .gte("report_date",shift(end,-35)).lte("report_date",end);
+    if(history.error) throw new Error(history.error.message);
+    const rows = snapshot.map((r) => {
+      const periods = comparisons((history.data??[]).filter(h=>h.market_code===r.market_code).map(historyPoint)).get(r.report_date);
+      const matched = r.report_price_date===r.report_date && r.release_price_date===publication(r.report_date);
+      if(!matched) {
+        r.release_price=null; r.reaction_move_pct=null; r.reaction_direction=null; r.reaction_type=null;
+      }
       const market = META_BY_DB_CODE.get(r.market_code);
       const group = market?.group ?? fallbackGroup(r.category);
       const finalBias = normalizeBias(r.position_bias);
@@ -191,13 +206,15 @@ export async function readSnapshot() {
         sentiment: positioningSentiment(
           r.position_trend,
           finalBias,
-          toNum(r.weekly_change_noncommercial)
+          toNum(r.d_net_noncommercial)
         ),
 
         netContracts: toNum(r.net_noncommercial),
         prevNet: toNum(r.prev_net_noncommercial),
         changePct: toNum(r.change_pct),
-        weeklyChange: toNum(r.weekly_change_noncommercial),
+        periods,
+        reportChange: periods?.report?.net ?? null,
+        weeklyChange: periods?.week?.net ?? null,
         netPctOi: toNum(r.net_noncommercial_pct_oi),
 
         usdDirectional: toNum(r.usd_signed_exposure),

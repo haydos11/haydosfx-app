@@ -118,7 +118,7 @@ async function yahooIntradayLastCached(symbol: string, ttlSec = 30, interval = "
 }
 
 /* ---------------- Yahoo v8 chart: daily close near a UTC date ---------------- */
-async function yahooDailyClose(symbol: string, ymd: string): Promise<number | null> {
+async function yahooDailyClose(symbol: string, ymd: string, strict = false): Promise<number | null> {
   const base = new Date(`${ymd}T00:00:00Z`).getTime();
   // widen a bit – FX often has gaps on holidays/weekends
   const start = Math.floor((base - 7 * 86_400_000) / 1000);
@@ -145,6 +145,13 @@ async function yahooDailyClose(symbol: string, ymd: string): Promise<number | nu
     for (let i = 0; i < ts.length; i++) {
       const c = closes[i];
       if (c == null || !Number.isFinite(Number(c))) continue;
+      if (strict) {
+        const tz=(r as {meta?:{exchangeTimezoneName?:string}}).meta?.exchangeTimezoneName;
+        const stamp=new Date(ts[i]*1000);
+        const session=new Intl.DateTimeFormat("sv-SE",{timeZone:tz||"UTC",year:"numeric",month:"2-digit",day:"2-digit"}).format(stamp);
+        if(session!==ymd && !(symbol.endsWith("=X") && stamp.toISOString().slice(0,10)===ymd)) continue;
+        return Number(c);
+      }
       const diff = Math.abs(ts[i] - target);
       if (diff < bestDiff) {
         bestDiff = diff;
@@ -156,6 +163,15 @@ async function yahooDailyClose(symbol: string, ymd: string): Promise<number | nu
     return null;
   }
 }
+// For COT comparisons, never substitute spot or another session for a missing daily close.
+export async function yahooCotClose(symbol:string,ymd:string):Promise<number|null> {
+  if(ymd>todayUTC()) return null;
+  const direct=await yahooDailyClose(symbol,ymd,true);
+  if(direct!=null) return direct;
+  const alt=symbol.match(/^([A-Z]{3})USD=X$/i);
+  return alt ? inv(await yahooDailyClose(alt[1]+"=X",ymd,true)) : null;
+}
+
 async function yahooDailyCloseCached(symbol: string, ymd: string, ttlSec = 30 * 24 * 3600): Promise<number | null> {
   const key = `${symbol.toUpperCase()}:${ymd}`;
   const hit = cacheGet(g.__y_daily!, key);
