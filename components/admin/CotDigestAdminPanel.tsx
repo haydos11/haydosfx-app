@@ -153,6 +153,7 @@ export default function CotDigestAdminPanel() {
   }
 
   async function postToDiscord() {
+    if (!row?.discord_text || row.posted_to_discord_at || row.analysis_date !== analysisDate) return;
     try {
       setBusyPost(true);
       setError(null);
@@ -162,7 +163,7 @@ export default function CotDigestAdminPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           analysisDate: analysisDate || undefined,
-          forceGenerate: force,
+          reviewedText: row.discord_text,
         }),
       });
 
@@ -244,10 +245,10 @@ export default function CotDigestAdminPanel() {
               <button
                 type="button"
                 onClick={() => void postToDiscord()}
-                disabled={busyPost}
+                disabled={busyPost || busyLoad || busyGenerate || !row?.discord_text || !!row?.posted_to_discord_at || row?.analysis_date !== analysisDate}
                 className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-200 hover:bg-emerald-500/15 disabled:opacity-50"
               >
-                {busyPost ? "Posting..." : "Post to Discord"}
+                {busyPost ? "Posting..." : "Post reviewed draft to Discord"}
               </button>
             </div>
 

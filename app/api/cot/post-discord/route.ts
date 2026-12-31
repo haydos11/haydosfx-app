@@ -13,11 +13,14 @@ export async function POST(req: NextRequest) {
       typeof body?.analysisDate === "string" && body.analysisDate.trim()
         ? body.analysisDate.trim()
         : undefined;
-    const forceGenerate = body?.forceGenerate === true;
+    const reviewedText = body?.reviewedText;
+    if (!analysisDate || typeof reviewedText !== "string" || !reviewedText.trim()) {
+      return NextResponse.json({ok:false,error:"Load and review the draft first."},{status:400});
+    }
 
     const row = await postDigestToDiscord({
       analysisDate,
-      forceGenerate,
+      reviewedText,
     });
 
     return NextResponse.json({

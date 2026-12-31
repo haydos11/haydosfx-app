@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { generateDigest } from "@/lib/cot/digest";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { generateDigest, getDigestRow, DIGEST_VERSION, ANALYSIS_PROMPT_VERSION } from "@/lib/cot/digest";
 import { requireAdminUser } from "@/lib/admin/require-admin";
 
 export const runtime = "nodejs";
@@ -17,16 +18,18 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const analysisDate = parseAnalysisDate(searchParams.get("analysisDate"));
 
-    const result = await generateDigest({
-      analysisDate,
-      force: false,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      cached: result.cached,
-      row: result.row,
-    });
+    // Viewing the review panel must never generate an incomplete draft.
+    let date = analysisDate;
+    if (!date) {
+      const { data, error } = await getSupabaseAdmin().from("cot_analysis_digest")
+        .select("analysis_date").eq("status","completed")
+        .eq("prompt_version",ANALYSIS_PROMPT_VERSION).eq("digest_version",DIGEST_VERSION)
+        .order("analysis_date",{ascending:false}).limit(1);
+      if (error) throw error;
+      date = data?.[0]?.analysis_date;
+    }
+    const row = date ? await getDigestRow(date) : null;
+    return NextResponse.json({ok:true,cached:true,row});
   } catch (err) {
     const message =
       err instanceof Error

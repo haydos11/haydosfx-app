@@ -451,19 +451,24 @@ function chunkDiscordMessage(text: string, maxLen = 1800) {
 export async function postDigestToDiscord({
   analysisDate,
   forceGenerate = false,
+  reviewedText,
 }: {
   analysisDate?: string;
   forceGenerate?: boolean;
+  reviewedText?: string;
 }) {
   const webhookUrl = process.env.DISCORD_WEEKLY_WEBHOOK_URL;
   if (!webhookUrl) {
     throw new Error("Missing DISCORD_WEEKLY_WEBHOOK_URL");
   }
 
-  const { row } = await generateDigest({
-    analysisDate,
-    force: forceGenerate,
-  });
+  const row = reviewedText !== undefined && analysisDate
+    ? await getDigestRow(analysisDate)
+    : (await generateDigest({ analysisDate, force: forceGenerate })).row;
+  if (!row || row.status !== "completed" || (reviewedText !== undefined && row.discord_text !== reviewedText)) {
+    throw new Error("Draft changed. Reload and review before posting.");
+  }
+  if (row.posted_to_discord_at) throw new Error("This draft has already been posted.");
 
   if (!row.discord_text) {
     throw new Error("Digest has no Discord text to post.");
@@ -476,7 +481,7 @@ export async function postDigestToDiscord({
     const res = await fetch(webhookUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, allowed_mentions: {parse: []} }),
     });
 
     responses.push({ ok: res.ok, status: res.status });
