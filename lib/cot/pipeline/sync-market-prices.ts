@@ -553,22 +553,44 @@ export function sessions(series:Series,start:string,end:string){
   return prices;
 }
 
-async function download(symbol:string,start:string,end:string){
+async function download(symbol:string,start:string,end:string,split=true):Promise<Map<string,number>>{
   const params=new URLSearchParams({interval:"1d",period1:String((Date.parse(start)-day)/1000),
     period2:String(Date.parse(end)/1000)});
-  for(const host of ["query1","query2"]){
+  const errors:string[]=[];
+  const long=Date.parse(end)-Date.parse(start)>366*day;
+  const urls=["query1","query2"].map(host=>[host,params.toString()]);
+  if(split)urls.push(["query1","interval=1d&range="+(long?"5y":"3mo")]);
+  for(const [host,query] of urls){
     try {
-      const response=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+params,
-        {cache:"no-store",signal:AbortSignal.timeout(9000),headers:{"User-Agent":"Mozilla/5.0"}});
-      if(!response.ok)continue;
+      const response=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+query,
+        {cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"User-Agent":"Mozilla/5.0"}});
+      if(!response.ok){errors.push("HTTP "+response.status);continue;}
       const series=(await response.json()).chart?.result?.[0];
       if(series){
+        if(symbol==="CC=F" && !series.meta?.exchangeTimezoneName)
+          series.meta={exchangeTimezoneName:"America/New_York"};
         const values=sessions(series,start,end);
         if(values.size)return values;
       }
-    } catch { /* Try the other Yahoo host. */ }
+      errors.push("empty");
+    } catch(e) { errors.push(e instanceof Error?e.name:"network"); }
   }
-  throw Error("No daily data");
+  // Some contracts reject long chart queries. Require every slice to succeed.
+  if(long && split){
+    const result=new Map<string,number>();
+    for(let cursor=Date.parse(start);cursor<Date.parse(end);cursor+=365*day){
+      const stop=Math.min(cursor+365*day,Date.parse(end));
+      if(Date.parse(end)-stop<14*day){
+        const part=await download(symbol,iso(cursor),end,false);
+        part.forEach((v,k)=>result.set(k,v));
+        break;
+      }
+      const part=await download(symbol,iso(cursor),iso(stop),false);
+      part.forEach((v,k)=>result.set(k,v));
+    }
+    return result;
+  }
+  throw Error("No daily data "+start+" "+errors.join(","));
 }
 
 type Target={symbol:string,code:string,fx:boolean,invert:boolean,multiplier:number};
