@@ -172,6 +172,8 @@ export function buildFxScores(allRows: TestSnapshotRow[]): FxScoreRow[] {
     ...fxRows.map((r) => Math.abs(r.movePct ?? 0))
   );
 
+  const comparable = fxRows.every(r=>r.date===fxRows[0].date && r.periods?.report?.from===fxRows[0].periods?.report?.from &&
+    r.usdDirectional!=null && r.prevUsdDirectional!=null);
   const maxAbsUsdFlow = Math.max(
     500_000_000,
     ...fxRows.map((r) =>
@@ -201,7 +203,7 @@ export function buildFxScores(allRows: TestSnapshotRow[]): FxScoreRow[] {
       reactionScore = movePct >= 0 ? 1.25 : -1.25;
     }
 
-    const usdFlowScore = clamp((usdFlowChange / maxAbsUsdFlow) * 3, -3, 3);
+    const usdFlowScore = comparable ? clamp((usdFlowChange / maxAbsUsdFlow) * 3, -3, 3) : 0;
     const relativeMoveScore = clamp((movePct / maxAbsMove) * 3, -3, 3);
 
     const totalScore =

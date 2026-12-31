@@ -10,8 +10,7 @@ export function readyWeek(rows: TestSnapshotRow[], date: string, today: number) 
     const matches = rows.filter(row => row.code === code);
     const r = matches[0];
     return matches.length === 1 && r.market_code === contracts[i] && r.group === "FX" &&
-      r.date === date && !!r.periods?.report && r.periods.report.from===rows[0].periods?.report?.from && [r.netContracts, r.reportChange, r.usdDirectional,
-        r.prevNet, r.prevUsdDirectional].every(Number.isFinite);
+      r.date === date && !!r.periods?.report && r.periods.report.from===rows[0].periods?.report?.from && [r.netContracts, r.reportChange, r.prevNet].every(Number.isFinite);
   });
 }
 

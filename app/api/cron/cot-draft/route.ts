@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
       r.movePct = r.releasePrice = r.reportPrice = null;
       r.priceDirection = r.reaction = null;
     }
+    // Flow scoring is neutral when not all peers have comparable values.
     const scores = buildFxScores(fx);
     const usd = buildSyntheticUsdScore(scores);
     const ranked = rankCurrencyScores(usd ? [...scores,usd] : scores);

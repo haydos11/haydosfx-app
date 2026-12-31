@@ -529,7 +529,7 @@ export async function GET(
       reaction.push(rxn);
     }
 
-    const recentBase = rows.slice().reverse().slice(0, 12);
+    const recentBase = rows.slice().reverse();
     const recent: RecentRow[] = [];
 
     for (let i = 0; i < recentBase.length; i++) {

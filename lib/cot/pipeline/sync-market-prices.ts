@@ -368,7 +368,7 @@ export async function syncCotMarketPrices(
       const rawReportClose = await yahooCloseOn(mapping.symbol, reportDate);
       const reportClose = applyPriceRules(rawReportClose, mapping);
 
-      marketPriceRowsToInsert.push({
+      if (reportClose!=null) marketPriceRowsToInsert.push({
         market_code: row.market_code,
         price_date: reportDate,
         close: reportClose,
@@ -391,7 +391,7 @@ export async function syncCotMarketPrices(
       const rawReleaseClose = await yahooCloseOn(mapping.symbol, releaseDate);
       const releaseClose = applyPriceRules(rawReleaseClose, mapping);
 
-      marketPriceRowsToInsert.push({
+      if (releaseClose!=null) marketPriceRowsToInsert.push({
         market_code: row.market_code,
         price_date: releaseDate,
         close: releaseClose,
@@ -437,7 +437,7 @@ export async function syncCotMarketPrices(
 
       const close = await yahooCloseOn(pair.yahoo_symbol, priceDate);
 
-      fxIndexRowsToInsert.push({
+      if(close!=null) fxIndexRowsToInsert.push({
         pair_code: pair.pair_code,
         price_date: priceDate,
         close,

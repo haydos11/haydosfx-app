@@ -36,5 +36,6 @@ test('allow a missing exact week but reject inconsistent peer periods',()=>{
  const date="2027-01-06";
  const rows=currencies.map((code,i)=>({code,market_code:contracts[i],date,group:"FX",netContracts:5,prevNet:3,reportChange:2,weeklyChange:null,usdDirectional:1,prevUsdDirectional:0,periods:{report:{from:"2027-01-04"}}}));
  assert.equal(readyWeek(rows,date,Date.parse(date)),true);
+ rows[2].usdDirectional=null;assert.equal(readyWeek(rows,date,Date.parse(date)),true);
  rows[1].periods.report.from="2026-12-30";assert.equal(readyWeek(rows,date,Date.parse(date)),false);
 });

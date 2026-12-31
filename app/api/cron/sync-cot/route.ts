@@ -7,7 +7,7 @@ export const maxDuration = 300;
 
 function isAuthorized(req: NextRequest): boolean {
   const authHeader = req.headers.get("authorization");
-  if (authHeader === `Bearer ${process.env.CRON_SECRET}`) return true;
+  if (process.env.CRON_SECRET && authHeader === `Bearer ${process.env.CRON_SECRET}`) return true;
 
   const url = new URL(req.url);
   const key = url.searchParams.get("key");
@@ -23,6 +23,10 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    if (req.nextUrl.searchParams.get("mode")==="prices-only") {
+      const prices=await syncCotMarketPrices("recent");
+      return NextResponse.json({ok:true,prices});
+    }
     console.log("=== CRON START ===");
 
     const cotResult = await syncCotReports("cron");
