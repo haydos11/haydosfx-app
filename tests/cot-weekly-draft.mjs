@@ -1,3 +1,4 @@
+import { comparisons } from '../lib/cot/periods.ts';
 // node --experimental-strip-types --test tests/cot-weekly-draft.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -103,8 +104,7 @@ test('Crosses exclude both legs, compare weekly direction and never pad thin rep
   const date='2026-12-28';
   const rows=[['GBP',12501,248525],['JPY',-17046,372280],['EUR',-2600,858051],
     ['CHF',1217,98421],['CAD',-2789,321632],['NZD',1497,134218],['AUD',-275,296003]]
-    .map(([code,net,currentOi])=>({code,periods:{date,currentOi,target:'2026-12-21',
-      report:{from:'2026-12-21',net},week:{days:7,net}}}));
+    .map(([code,net,oi])=>({code,periods:comparisons([{date:'2026-12-21',net:0},{date,net,oi}]).get(date)}));
   const result=screen(rows,date);
   assert.deepEqual(result.match(/(?:Long|Short) [A-Z]{6}/g),['Long GBPJPY','Short CADCHF','Short EURNZD']);
   assert.match(result,/7d same window/);

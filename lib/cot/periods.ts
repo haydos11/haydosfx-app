@@ -39,7 +39,7 @@ export function comparisons(points:Point[]) {
     const target=shift(date,-7);
     const report=delta(current,byDate.get(sorted[i-1]));
     const week=delta(current,byDate.get(target));
-    return [date,{date,report,target,week}] as const;
+    return [date,{date,currentOi:current.oi,report,target,week}] as const;
   }));
 }
 export type Periods = {date:string;currentOi?:number|null;target:string;report:ReturnType<typeof delta>;week:ReturnType<typeof delta>};
