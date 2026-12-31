@@ -10,14 +10,14 @@ test('COT draft resumes partial runs and never posts', async () => {
   const date = new Date().toISOString().slice(0,10);
   const rows = plan.currencies.map((code,i)=>({
     code, name:code, market_code:plan.contracts[i], group:'FX', date,
-    netContracts:i*100, weeklyChange:i-3, usdDirectional:500, prevUsdDirectional:350,
+    prevNet:20, netContracts:i*100, weeklyChange:i-3, usdDirectional:500, prevUsdDirectional:350,
     netPctOi:10, longPct:55, shortPct:45, reportPrice:1, releasePrice:1.01, movePct:1,
     positionBias:'Bullish', sentiment:'Increasing Bullish'
   }));
   const source=stripTypeScriptTypes(readFileSync(new URL('../app/api/cron/cot-draft/route.ts', import.meta.url),'utf8'));
   assert.doesNotMatch(source,/postDigestToDiscord|WEBHOOK_URL/);
   let completed=[], draft=null, calls=0, digests=0;
-  const query={select:()=>query,in:()=>query,order:()=>query,limit:()=>({data:[{report_date:date}]})};
+  const query={select:()=>query,in:()=>query,eq:()=>query,lt:()=>query,order:()=>query,limit:()=>({data:[{report_date:date}]})};
   const deps={...plan,...inputs,NextResponse:Response,NextRequest:Request,
     process:{env:{CRON_SECRET:'test'}},getSupabaseAdmin:()=>({from:()=>query}),
     getDigestRow:()=>draft,getCompletedAnalysesForDate:()=>completed,
@@ -28,6 +28,7 @@ test('COT draft resumes partial runs and never posts', async () => {
     }, analyze:async req=>{
       const body=await req.json();
       assert.ok(body.testPrompt.includes(body.code));
+      assert.equal(body.inputSnapshot.movePct,null);
       assert.equal(body.inputSnapshot.latestDate,date);
       calls++;
       if (calls===2) return Response.json({ok:false});

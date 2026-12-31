@@ -11,7 +11,7 @@ export function readyWeek(rows: TestSnapshotRow[], date: string, today: number) 
     const r = matches[0];
     return matches.length === 1 && r.market_code === contracts[i] && r.group === "FX" &&
       r.date === date && [r.netContracts, r.weeklyChange, r.usdDirectional,
-        r.reportPrice, r.releasePrice, r.movePct].every(Number.isFinite);
+        r.prevNet, r.prevUsdDirectional].every(Number.isFinite);
   });
 }
 
