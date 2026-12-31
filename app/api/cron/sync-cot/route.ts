@@ -24,8 +24,11 @@ export async function GET(req: NextRequest) {
 
   try {
     if (req.nextUrl.searchParams.get("mode")==="prices-only") {
-      const prices=await syncCotMarketPrices("recent");
-      return NextResponse.json({ok:true,prices});
+      const history=req.nextUrl.searchParams.get("history")==="five-years";
+      if(history && req.headers.get("authorization")!=="Bearer "+process.env.CRON_SECRET)
+        return NextResponse.json({ok:false},{status:401});
+      const prices=await syncCotMarketPrices(history?"five-years":"recent");
+      return NextResponse.json({ok:prices.ok,prices});
     }
     console.log("=== CRON START ===");
 
@@ -36,7 +39,7 @@ export async function GET(req: NextRequest) {
     console.log("[cron] Price sync complete", priceResult);
 
     return NextResponse.json({
-      ok: true,
+      ok: priceResult.ok,
       cot: cotResult,
       prices: priceResult,
     });

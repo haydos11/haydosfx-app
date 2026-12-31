@@ -55,6 +55,11 @@ export type SyncCotMarketPricesResult = {
   marketPricesInserted: number;
   fxHelperPricesInserted: number;
   cutoff: string;
+  failed?:string[];
+  sparse?:string[];
+  observations?:number;
+  targets?:number;
+  endExclusive?:string;
 };
 
 function cutoffDate(years: number): string {
@@ -239,11 +244,13 @@ async function fetchAllExistingFxIndexPrices(
 }
 
 export async function syncCotMarketPrices(
-  mode: "full" | "recent" = "recent"
+  mode: "full" | "recent" | "five-years" = "recent"
 ): Promise<SyncCotMarketPricesResult> {
   const supabase = getSupabaseAdmin();
 
-  const cutoff = mode === "full" ? cutoffDate(10) : cutoffRecent(35);
+  if(mode!=="full")return collectDaily(mode==="five-years");
+  // Preserve the legacy ten-year COT-only rebuild for existing manual callers.
+  const cutoff = cutoffDate(10);
 
   console.log(`[price-sync] mode=${mode} cutoff=${cutoff}`);
 
@@ -525,3 +532,101 @@ export async function syncCotMarketPrices(
     cutoff,
   };
 }
+
+type Series = {meta?:{exchangeTimezoneName?:string},timestamp?:number[],
+  indicators?:{quote?:{close?:(number|null)[]}[]}};
+const day=86400000;
+const iso=(time:number)=>new Date(time).toISOString().slice(0,10);
+
+export function sessions(series:Series,start:string,end:string){
+  const tz=series.meta?.exchangeTimezoneName;
+  if(!tz) throw Error("No exchange time zone");
+  const calendar=new Intl.DateTimeFormat("sv-SE",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"});
+  const prices=new Map<string,number>();
+  const closes=series.indicators?.quote?.[0]?.close;
+  series.timestamp?.forEach((ts,i)=>{
+    const close=closes?.[i];
+    if(!Number.isFinite(ts)||close==null||!Number.isFinite(close)||close===0)return;
+    const date=calendar.format(ts*1000);
+    if(date>=start && date<end)prices.set(date,close);
+  });
+  return prices;
+}
+
+async function download(symbol:string,start:string,end:string){
+  const params=new URLSearchParams({interval:"1d",period1:String((Date.parse(start)-day)/1000),
+    period2:String(Date.parse(end)/1000)});
+  for(const host of ["query1","query2"]){
+    try {
+      const response=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+params,
+        {cache:"no-store",signal:AbortSignal.timeout(9000),headers:{"User-Agent":"Mozilla/5.0"}});
+      if(!response.ok)continue;
+      const series=(await response.json()).chart?.result?.[0];
+      if(series){
+        const values=sessions(series,start,end);
+        if(values.size)return values;
+      }
+    } catch { /* Try the other Yahoo host. */ }
+  }
+  throw Error("No daily data");
+}
+
+type Target={symbol:string,code:string,fx:boolean,invert:boolean,multiplier:number};
+export async function collectDaily(history:boolean){
+  const db=getSupabaseAdmin();
+  const today=iso(Date.now());
+  const boundary=new Date(today);
+  if(history)boundary.setUTCFullYear(boundary.getUTCFullYear()-5);
+  else boundary.setUTCDate(boundary.getUTCDate()-35);
+  const start=iso(boundary.getTime());
+  const [markets,pairs]=await Promise.all([
+    db.from("cot_market_price_map").select("market_code,symbol,invert_price,price_multiplier").eq("is_active",true),
+    db.from("cot_fx_index_pair_map").select("pair_code,yahoo_symbol").eq("is_active",true)
+  ]);
+  if(!markets.data?.length||!pairs.data?.length)throw Error("Missing price mappings");
+  const targets:Target[]=[
+    ...markets.data.map(m=>({symbol:m.symbol,code:m.market_code,fx:false,invert:m.invert_price,multiplier:Number(m.price_multiplier??1)})),
+    ...pairs.data.map(p=>({symbol:p.yahoo_symbol,code:p.pair_code,fx:true,invert:false,multiplier:1}))
+  ];
+  const queue=Array.from(new Set(targets.map(t=>t.symbol)));
+  const failed:string[]=[], sparse:string[]=[];
+  let marketPricesInserted=0,fxHelperPricesInserted=0,observations=0;
+  async function worker(){
+    while(queue.length){
+      const symbol=queue.shift()!;
+      try{
+        const values=await download(symbol,start,today);
+        if(values.size<(history?1100:15))sparse.push(symbol);
+        for(const t of targets.filter(t=>t.symbol===symbol)){
+          const table=t.fx?"cot_fx_index_prices_daily":"cot_market_prices_daily";
+          const key=t.fx?"pair_code":"market_code";
+          const rows=Array.from(values,([price_date,raw])=>({
+            [key]:t.code,price_date,close:(t.invert?1/raw:raw)*t.multiplier,source:"yahoo",updated_at:new Date().toISOString()
+          }));
+          observations+=rows.length;
+          for(let i=0;i<rows.length;i+=400){
+            const {error,count}=await db.from(table).upsert(rows.slice(i,i+400),
+              {onConflict:key+",price_date",ignoreDuplicates:true,count:"exact"});
+            if(error)throw Error("Save failed "+error.code);
+            if(t.fx)fxHelperPricesInserted+=count??0;
+            else marketPricesInserted+=count??0;
+          }
+          // An old null placeholder occupies the same unique key as a genuine close.
+          const missing=await db.from(table).select("price_date").eq(key,t.code).is("close",null)
+            .gte("price_date",start).lt("price_date",today);
+          if(missing.error)throw Error("Read failed "+missing.error.code);
+          for(const item of missing.data){
+            const row=rows.find(r=>r.price_date===item.price_date);
+            if(!row)continue;
+            const patch=await db.from(table).update({close:row.close,source:row.source,updated_at:row.updated_at})
+              .eq(key,t.code).eq("price_date",row.price_date).is("close",null);
+            if(patch.error)throw Error("Repair failed "+patch.error.code);
+          }
+        }
+      }catch(e){failed.push(symbol+" "+(e instanceof Error?e.message:"failed"));}
+    }
+  }
+  await Promise.all(Array.from({length:4},worker));
+  return {ok:failed.length===0,cutoff:start,endExclusive:today,targets:targets.length,observations,marketPricesInserted,fxHelperPricesInserted,failed,sparse};
+}
+
