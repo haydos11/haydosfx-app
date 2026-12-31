@@ -1,7 +1,8 @@
+import { requireAdminUser } from "@/lib/admin/require-admin";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { randomUUID } from "crypto";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getCotStore } from "@/lib/cot/store";
 
 export const runtime = "nodejs";
 
@@ -349,7 +350,7 @@ async function getBusinessCacheRow(params: {
   assetCode: string;
   analysisDate: string;
 }) {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
 
   const { data, error } = await supabase
     .from("cot_analysis_cache")
@@ -400,7 +401,7 @@ async function tryCreateProcessingRow(params: {
   inputHash: string;
   promptText: string;
 }) {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
   const lockToken = randomUUID();
 
   const { error } = await supabase.from("cot_analysis_cache").insert({
@@ -433,7 +434,7 @@ async function markProcessingRow(params: {
   inputHash: string;
   promptText: string;
 }) {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
   const lockToken = randomUUID();
 
   const { error } = await supabase
@@ -468,7 +469,7 @@ async function saveCompletedRow(params: {
   resultText: string;
   lockToken?: string | null;
 }) {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
 
   let query = supabase
     .from("cot_analysis_cache")
@@ -505,7 +506,7 @@ async function saveFailedRow(params: {
   errorMessage: string;
   lockToken?: string | null;
 }) {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
 
   let query = supabase
     .from("cot_analysis_cache")
@@ -570,6 +571,10 @@ export async function POST(req: NextRequest) {
 
     const scheduled = !!process.env.CRON_SECRET &&
       req.headers.get("authorization") === "Bearer " + process.env.CRON_SECRET;
+    if (hasBusinessKeyCache && !scheduled) {
+      try { await requireAdminUser(); }
+      catch { return NextResponse.json({ok:false,error:"Admin access required"},{status:403}); }
+    }
     const inputHash = hasBusinessKeyCache
       ? sha1(
           stableStringify({

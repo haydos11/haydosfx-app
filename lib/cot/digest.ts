@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getCotStore } from "@/lib/cot/store";
 import { normalizeIdeaText, type TradeDirection } from "@/lib/fx/symbols";
 
 export const runtime = "nodejs";
@@ -153,7 +153,7 @@ async function callOpenAI({
 }
 
 export async function getLatestAnalysisDate(): Promise<string | null> {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
   const { data, error } = await supabase
     .from("cot_analysis_cache")
     .select("analysis_date")
@@ -167,7 +167,7 @@ export async function getLatestAnalysisDate(): Promise<string | null> {
 }
 
 export async function getCompletedAnalysesForDate(analysisDate: string) {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
   const { data, error } = await supabase
     .from("cot_analysis_cache")
     .select(
@@ -183,7 +183,7 @@ export async function getCompletedAnalysesForDate(analysisDate: string) {
 }
 
 export async function getDigestRow(analysisDate: string) {
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
   const { data, error } = await supabase
     .from("cot_analysis_digest")
     .select("*")
@@ -404,7 +404,7 @@ export async function generateDigest({
       last_error: null,
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = getCotStore();
     const { data, error } = await supabase
       .from("cot_analysis_digest")
       .upsert(payload, {
@@ -483,7 +483,7 @@ export async function postDigestToDiscord({
 
   // Atomically reserve the draft across admin and scheduled callers.
   // An interrupted delivery stays reserved for manual reconciliation.
-  const supabase = getSupabaseAdmin();
+  const supabase = getCotStore();
   const parts = chunkDiscordMessage(row.discord_text);
   if (!parts.length || !row.discord_text.trim()) throw new Error("Empty Discord draft");
   const claim = await supabase.from("cot_analysis_digest")

@@ -62,7 +62,7 @@ test('Concurrent Discord send and uncertain second part never replay the first p
   let reserved=false, requests=0;
   const q={update:()=>q,eq:()=>q,is:()=>q,select:()=>q,
     maybeSingle:()=>{ if(reserved)return {data:null}; reserved=true; return {data:{id:1}}; }};
-  const deps={getSupabaseAdmin:()=>({from:()=>q}),getDigestRow:async()=>row,
+  const deps={getCotStore:()=>({from:()=>q}),getDigestRow:async()=>row,
     process:{env:{DISCORD_WEEKLY_WEBHOOK_URL:'https://example.invalid/'}},
     fetch:async url=>{assert.equal(url.searchParams.get('wait'),'true');
       if(++requests===2)throw Error('timeout');

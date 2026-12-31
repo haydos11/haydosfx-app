@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getCotStore } from "@/lib/cot/store";
 import { generateDigest, getDigestRow, DIGEST_VERSION, ANALYSIS_PROMPT_VERSION } from "@/lib/cot/digest";
 import { requireAdminUser } from "@/lib/admin/require-admin";
 
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     // Viewing the review panel must never generate an incomplete draft.
     let date = analysisDate;
     if (!date) {
-      const { data, error } = await getSupabaseAdmin().from("cot_analysis_digest")
+      const { data, error } = await getCotStore().from("cot_analysis_digest")
         .select("analysis_date").eq("status","completed")
         .eq("prompt_version",ANALYSIS_PROMPT_VERSION).eq("digest_version",DIGEST_VERSION)
         .order("analysis_date",{ascending:false}).limit(1);
