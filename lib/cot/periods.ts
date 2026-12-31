@@ -42,7 +42,7 @@ export function comparisons(points:Point[]) {
     return [date,{date,report,target,week}] as const;
   }));
 }
-export type Periods = {date:string;target:string;report:ReturnType<typeof delta>;week:ReturnType<typeof delta>};
+export type Periods = {date:string;currentOi?:number|null;target:string;report:ReturnType<typeof delta>;week:ReturnType<typeof delta>};
 type HistoryPoint = {
   report_date:string; net_noncommercial:number|null; usd_signed_exposure:number|null;
   long_noncommercial:number|null;short_noncommercial:number|null;oi_total:number|null;

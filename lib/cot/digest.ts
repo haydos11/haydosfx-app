@@ -2,7 +2,7 @@ import { readSnapshot } from "./read-snapshot";
 import type { Periods } from "./periods";
 import crypto from "crypto";
 import { getCotStore } from "@/lib/cot/store";
-import { normalizeIdeaText, type TradeDirection } from "@/lib/fx/symbols";
+
 
 export const runtime = "nodejs";
 
@@ -228,57 +228,39 @@ function buildDiscordText(analysisDate: string, fullText: string) {
   return `${header}\n\n${body}`;
 }
 
-function normalizeTradeIdeaLine(line: string): string {
-  const match = line.match(
-    /^(\s*[-•]\s*)(Long|Short)\s+([A-Za-z]{6})(\s+—\s+.*)?$/i
-  );
-
-  if (!match) return line;
-
-  const prefix = match[1] ?? "- ";
-  const rawSide = (match[2] ?? "").toLowerCase();
-  const rawSymbol = (match[3] ?? "").toUpperCase();
-  const suffix = match[4] ?? "";
-
-  if (rawSide !== "long" && rawSide !== "short") {
-    return line;
+// Net contract changes are scaled by each contract's current open interest.
+// Greedy selection preserves the largest spread, then excludes both legs.
+function crossWatchlist(rows:{code:string;periods?:Periods}[],date:string) {
+  const order=["EUR","GBP","AUD","NZD","CAD","CHF","JPY"];
+  const fx=rows.filter(r=>order.includes(r.code));
+  const heading="### Best trade ideas · COT watchlist";
+  const from=fx[0]?.periods?.report?.from;
+  if(!from || fx.some(r=>r.periods?.date!==date || r.periods.report?.from!==from))
+    return heading+"\nNo comparable FX report window.";
+  const flows=fx.flatMap(({code,periods:p})=>{
+    const oi=p?.currentOi, net=p?.report?.net;
+    if(!oi || oi<=0 || !Number.isFinite(oi) || net==null || !Number.isFinite(net)) return [];
+    const week=p?.week;
+    return [{code,flow:100*net/oi,weekly:week?.days===7 && week.net!=null &&
+      Number.isFinite(week.net) ? 100*week.net/oi : null}];
+  });
+  const candidates=flows.flatMap(a=>flows.filter(b=>a.flow>0 && b.flow<0 && a.flow-b.flow>=0.5)
+    .map(b=>({a,b,gap:a.flow-b.flow}))).sort((x,y)=>y.gap-x.gap);
+  const used=new Set<string>();
+  const lines:string[]=[];
+  for(const {a,b,gap} of candidates){
+    if(used.has(a.code)||used.has(b.code)) continue;
+    const long=order.indexOf(a.code)<order.indexOf(b.code);
+    const symbol=long?a.code+b.code:b.code+a.code;
+    const weekly=a.weekly==null||b.weekly==null?"7d unavailable":
+      from===fx[0].periods?.target?"7d same window":
+      a.weekly>b.weekly?"7d aligned":a.weekly<b.weekly?"7d opposed":"7d flat";
+    lines.push(`- ${long?"Long":"Short"} ${symbol} — ${a.code} +${a.flow.toFixed(2)}% vs ${b.code} ${b.flow.toFixed(2)}% · gap ${gap.toFixed(2)} pp · ${weekly}`);
+    used.add(a.code); used.add(b.code);
   }
-
-  const normalized = normalizeIdeaText(
-    rawSymbol,
-    rawSide as TradeDirection
-  );
-
-  const side = normalized.direction === "long" ? "Long" : "Short";
-  return `${prefix}${side} ${normalized.symbol}${suffix}`;
-}
-
-function normalizeDigestTradeIdeaLines(fullText: string): string {
-  const lines = fullText.split(/\r?\n/);
-  let inTradeIdeas = false;
-
-  return lines
-    .map((line) => {
-      const trimmed = line.trim();
-
-      if (
-        /^###\s+best trade ideas/i.test(trimmed) ||
-        /^###\s+trade ideas/i.test(trimmed)
-      ) {
-        inTradeIdeas = true;
-        return line;
-      }
-
-      if (/^###\s+/i.test(trimmed)) {
-        inTradeIdeas = false;
-        return line;
-      }
-
-      if (!inTradeIdeas) return line;
-
-      return normalizeTradeIdeaLine(line);
-    })
-    .join("\n");
+  return [heading,"Net change as % of open interest · opposite flows, minimum 0.50 pp gap.",
+    ...(lines.length?lines:["No qualifying crosses with available data."]),
+    "Watchlist only. Separate currencies can still move together. Check total exposure and your trading plan."].join("\n");
 }
 
 export async function generateDigest({
@@ -312,7 +294,7 @@ export async function generateDigest({
   const windows = periodSource.map(r=>({code:r.code,periods:r.periods})).sort((a,b)=>a.code.localeCompare(b.code));
   const inputHash = sha1(
     stableStringify({
-      analysisDate: dateToUse, windows,
+      analysisDate: dateToUse, windows, crossSelection: 1,
       promptVersion: ANALYSIS_PROMPT_VERSION,
       digestVersion: DIGEST_VERSION,
       rows: rows.map((row) => ({
@@ -347,23 +329,19 @@ export async function generateDigest({
     "Use only the provided cached per-currency analyses.",
     "Do not invent data or mention missing currencies unless the evidence is present.",
     "Separate the prior report change from the exact seven-day change. Highlight divergences. Use positioning dates, never assume fixed reporting gaps. Avoid claims about missing weekly data, acceleration across uneven gaps or unverified price reactions.",
-    "Prioritise tradeable ideas, cross-currency relative value, crowding risks, and broad USD implications.",
+    "Prioritise relative strength, crowding risks, and broad USD implications.",
     "",
     "Write the output in these exact sections:",
     "### Broad desk view",
     "### Strongest currencies",
     "### Weakest currencies",
-    "### Best trade ideas",
     "### Risks / crowded trades",
     "### Trading takeaway",
     "",
     "Rules:",
     "- Keep it sharp and institutional.",
     "- 10 to 16 bullets total.",
-    "- Best trade ideas should name 3 to 5 setups using standard FX notation.",
-    "- Always use conventional market pair ordering, for example NZDCAD not CADNZD.",
-    "- If the directional idea implies the reversed market symbol, flip Long/Short accordingly.",
-    "- Mention when a trade is crowded or better as relative-value rather than outright USD.",
+    "- Discuss individual currencies, broad USD exposure and crowding only. Do not name pairs, recommend trades or write a trade ideas section. The system appends a separate cross watchlist.",
     "- Do not use tables.",
   ].join("\n");
 
@@ -401,7 +379,10 @@ export async function generateDigest({
       ...windows.map(r=>r.code+"  ·  Prior "+signed(r.periods?.report?.net)+"  |  7d "+signed(r.periods?.week?.net)),
       ""
     ].join("\n")+"\n" : "";
-    const fullText = comparison + normalizeDigestTradeIdeaLines(rawText);
+    const commentary = rawText.split(/\r?\n/).filter(line =>
+      !/\b(?:EUR|GBP|AUD|NZD|CAD|CHF|JPY|USD)[\/\-]?(?:EUR|GBP|AUD|NZD|CAD|CHF|JPY|USD)\b/i.test(line)
+      && !/^###\s+(best )?trade ideas/i.test(line.trim())).join("\n").trim();
+    const fullText = comparison + commentary + "\n\n" + crossWatchlist(windows,dateToUse);
     const { digestText, tradeIdeasText } = splitDigestSections(fullText);
     const discordText = buildDiscordText(dateToUse, fullText);
 
