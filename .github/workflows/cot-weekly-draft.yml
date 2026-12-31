@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: '17 0,12 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cot-weekly-draft.yml']
 permissions: {}
 concurrency:
   group: cot-weekly-admin-draft
@@ -24,6 +27,13 @@ jobs:
           call() {
             curl -fsS --max-time 155 -X POST -H "Authorization: Bearer $CRON_SECRET" "$endpoint?step=$1"
           }
+          # Allow production deployment to catch up on first install.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            for attempt in {1..12}; do
+              if call status | jq -e '.ok' >/dev/null; then break; fi
+              sleep 15
+            done
+          fi
           state=$(call status)
           echo "$state" | jq -e '.ok == true'
           if jq -e '.done or .waiting' <<<"$state" >/dev/null; then
