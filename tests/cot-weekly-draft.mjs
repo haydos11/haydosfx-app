@@ -76,3 +76,23 @@ test('Concurrent Discord send and uncertain second part never replay the first p
   await assert.rejects(run(),/claimed/);
   assert.equal(requests,2);
 });
+
+test('Discord digest includes verified per-report and 7d figures even with a missing week',async()=>{
+  const src=stripTypeScriptTypes(readFileSync(new URL('../lib/cot/digest.ts',import.meta.url),'utf8'));
+  const segment=src.slice(src.indexOf('async function generateDigest'),src.indexOf('function chunkDiscordMessage'));
+  const comparison=src.slice(src.indexOf('function buildDiscordText'),src.indexOf('function normalizeTradeIdeaLine'));
+  const rows=plan.currencies.map(asset_code=>({asset_code,source:"cot_weekly_cron",result_text:"cached"}));
+  let payload;
+  const db={from:()=>db,upsert:v=>{payload=v;return db},select:()=>db,single:()=>({data:payload})};
+  const deps={getCompletedAnalysesForDate:()=>rows,getDigestRow:()=>null,
+    getCotStore:()=>db,ANALYSIS_PROMPT_VERSION:"a",DIGEST_VERSION:"d",DIGEST_MODEL:"test",
+    stableStringify:JSON.stringify,sha1:x=>x,process:{env:{OPENAI_API_KEY:"mock"}},TIMEOUT_MS:1000,
+    callOpenAI:()=> "Summary",normalizeDigestTradeIdeaLines:x=>x,splitDigestSections:x=>({digestText:x})};
+  const make=Function(...Object.keys(deps),comparison+segment+';return generateDigest')(...Object.values(deps));
+  for(const week of [null,{net:2200}]){
+    const periodRows=plan.currencies.map(code=>({code,periods:{report:{from:'2027-01-04',days:2,weekdays:2,net:-145},target:'2026-12-30',week}}));
+    const {row}=await make({analysisDate:"2027-01-06",weeklyCodes:plan.currencies,periodRows});
+    assert.ok(row.discord_text.includes('2027-01-04 → 2027-01-06'));
+    for(const code of plan.currencies)assert.ok(row.discord_text.includes(code+'  ·  Prior -145  |  7d '+(week?'+2,200':'n/a')));
+  }
+});
