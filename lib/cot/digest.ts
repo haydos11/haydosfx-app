@@ -280,11 +280,13 @@ function normalizeDigestTradeIdeaLines(fullText: string): string {
 }
 
 export async function generateDigest({
+  weeklyCodes,
   analysisDate,
   force = false,
 }: {
   analysisDate?: string;
   force?: boolean;
+  weeklyCodes?: string[];
 }) {
   const dateToUse = analysisDate ?? (await getLatestAnalysisDate());
   if (!dateToUse) {
@@ -292,6 +294,11 @@ export async function generateDigest({
   }
 
   const rows = await getCompletedAnalysesForDate(dateToUse);
+  if (weeklyCodes && (rows.length !== weeklyCodes.length ||
+      !weeklyCodes.every(code => rows.some(r => r.asset_code === code &&
+        r.source === "cot_weekly_cron" && r.result_text?.trim())))) {
+    throw new Error("Weekly analyses changed");
+  }
   if (!rows.length) {
     throw new Error(`No completed cached analyses found for ${dateToUse}.`);
   }
@@ -474,11 +481,25 @@ export async function postDigestToDiscord({
     throw new Error("Digest has no Discord text to post.");
   }
 
+  // Atomically reserve the draft across admin and scheduled callers.
+  // An interrupted delivery stays reserved for manual reconciliation.
+  const supabase = getSupabaseAdmin();
   const parts = chunkDiscordMessage(row.discord_text);
+  if (!parts.length || !row.discord_text.trim()) throw new Error("Empty Discord draft");
+  const claim = await supabase.from("cot_analysis_digest")
+    .update({discord_response:{state:"sending",started:new Date().toISOString()}})
+    .eq("id",row.id).eq("status","completed").eq("input_hash",row.input_hash)
+    .eq("updated_at",row.updated_at)
+    .is("posted_to_discord_at",null).is("discord_response",null)
+    .select("id").maybeSingle();
+  if (claim.error || !claim.data) throw new Error("Delivery already claimed or changed");
+  const destination = new URL(webhookUrl);
+  destination.searchParams.set("wait","true");
   const responses: Array<{ ok: boolean; status: number }> = [];
 
   for (const content of parts) {
-    const res = await fetch(webhookUrl, {
+    const res = await fetch(destination, {
+      signal: AbortSignal.timeout(15000),
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ content, allowed_mentions: {parse: []} }),
@@ -491,7 +512,6 @@ export async function postDigestToDiscord({
     }
   }
 
-  const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from("cot_analysis_digest")
     .update({

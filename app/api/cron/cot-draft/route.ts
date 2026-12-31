@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { POST as analyze } from "@/app/api/news/analyze/route";
-import { generateDigest, getCompletedAnalysesForDate, getDigestRow } from "@/lib/cot/digest";
+import { postDigestToDiscord, generateDigest, getCompletedAnalysesForDate, getDigestRow } from "@/lib/cot/digest";
 import { readSnapshot } from "@/lib/cot/read-snapshot";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { currencies, contracts, readyWeek, missingCodes } from "@/lib/cot/weekly-plan";
@@ -10,7 +10,7 @@ import { buildFxScores, buildSyntheticUsdScore, rankCurrencyScores, buildTopPair
 export const runtime = "nodejs";
 export const maxDuration = 150;
 
-// The scheduler can request a fixed currency or a review draft, never a prompt or a webhook.
+// Only the authenticated scheduler can publish the latest complete report.
 export async function POST(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== "Bearer " + secret)
@@ -32,18 +32,17 @@ export async function POST(req: NextRequest) {
     if (!readyWeek(fx,date,Date.now()))
       return NextResponse.json({ok:step==="status",date,waiting:true},{status:step==="status"?200:409});
     const [existing,completed] = await Promise.all([getDigestRow(date),getCompletedAnalysesForDate(date)]);
-    const missing = missingCodes(completed);
-    const done = !!existing?.posted_to_discord_at ||
-      (!missing.length && existing?.status === "completed" && !!existing.digest_text?.trim() &&
-      existing.source_row_count === currencies.length);
+    const missing = missingCodes(completed.filter(r => r.source === "cot_weekly_cron"));
+    const done = !!existing?.posted_to_discord_at || date <= "2026-12-28";
     if (step==="status" || done)
       return NextResponse.json({ok:true,date,missing,done,waiting:false});
     if (step==="digest") {
       if (missing.length || completed.length !== currencies.length)
         return NextResponse.json({ok:false,missing,review:true},{status:409});
-      const {row} = await generateDigest({analysisDate:date});
+      const {row} = await generateDigest({analysisDate:date,weeklyCodes:currencies});
       if (row.status !== "completed" || !row.digest_text?.trim() || !row.discord_text?.trim())
         throw new Error("Incomplete draft");
+      await postDigestToDiscord({analysisDate:date,reviewedText:row.discord_text});
       return NextResponse.json({ok:true,date,done:true});
     }
     if (!missing.includes(step)) return NextResponse.json({ok:true,cached:true});
@@ -72,7 +71,7 @@ export async function POST(req: NextRequest) {
     const ranked = rankCurrencyScores(usd ? [...scores,usd] : scores);
     const input = buildSnapshotAnalysisInput(fx.find(r=>r.code===step)!,fx,"1y",ranked,buildTopPairIdeas(ranked),usd);
     const response = await analyze(new NextRequest("https://internal.invalid/api/news/analyze",{
-      method:"POST",headers:{"content-type":"application/json"},
+      method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+secret},
       body:JSON.stringify({click:true,force:false,noStyle:true,asset:input.asset,
         code:step,latestDate:date,inputSnapshot:input,testPrompt:buildLeanPrompt(input) + "\n" +
           "Timing rule: change means change since the previous report " + prev + ", not necessarily seven days. " +

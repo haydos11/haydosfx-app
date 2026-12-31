@@ -459,6 +459,7 @@ async function markProcessingRow(params: {
 }
 
 async function saveCompletedRow(params: {
+  scheduled: boolean;
   assetCode: string;
   analysisDate: string;
   assetName: string;
@@ -474,7 +475,7 @@ async function saveCompletedRow(params: {
     .update({
       asset_name: params.assetName,
       model: MODEL,
-      source: CACHE_SOURCE,
+      source: params.scheduled ? "cot_weekly_cron" : CACHE_SOURCE,
       status: "completed",
       input_hash: params.inputHash,
       prompt_text: params.promptText,
@@ -567,10 +568,13 @@ export async function POST(req: NextRequest) {
 
     const hasBusinessKeyCache = Boolean(assetCode && assetName && analysisDate);
 
+    const scheduled = !!process.env.CRON_SECRET &&
+      req.headers.get("authorization") === "Bearer " + process.env.CRON_SECRET;
     const inputHash = hasBusinessKeyCache
       ? sha1(
           stableStringify({
             promptVersion: PROMPT_VERSION,
+            ...(scheduled ? {weeklyPrompt: input} : {}),
             styleTag,
             assetCode,
             assetName,
@@ -774,6 +778,7 @@ export async function POST(req: NextRequest) {
 
       if (hasBusinessKeyCache) {
         await saveCompletedRow({
+          scheduled,
           assetCode,
           analysisDate: analysisDate!,
           assetName,

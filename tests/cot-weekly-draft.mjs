@@ -6,8 +6,8 @@ import { stripTypeScriptTypes } from 'node:module';
 import * as plan from '../lib/cot/weekly-plan.ts';
 import * as inputs from '../lib/cot/weekly-input.ts';
 
-test('COT draft resumes partial runs and never posts', async () => {
-  const date = new Date().toISOString().slice(0,10);
+test('Weekly COT resumes partial runs and delivers once', async () => {
+  const date = '2027-01-05';
   const rows = plan.currencies.map((code,i)=>({
     code, name:code, market_code:plan.contracts[i], group:'FX', date,
     prevNet:20, netContracts:i*100, weeklyChange:i-3, usdDirectional:500, prevUsdDirectional:350,
@@ -15,10 +15,10 @@ test('COT draft resumes partial runs and never posts', async () => {
     positionBias:'Bullish', sentiment:'Increasing Bullish'
   }));
   const source=stripTypeScriptTypes(readFileSync(new URL('../app/api/cron/cot-draft/route.ts', import.meta.url),'utf8'));
-  assert.doesNotMatch(source,/postDigestToDiscord|WEBHOOK_URL/);
+  let posts=0;
   let completed=[], draft=null, calls=0, digests=0;
   const query={select:()=>query,in:()=>query,eq:()=>query,lt:()=>query,order:()=>query,limit:()=>({data:[{report_date:date}]})};
-  const deps={...plan,...inputs,NextResponse:Response,NextRequest:Request,
+  const deps={Date:{now:()=>Date.parse(date)},postDigestToDiscord:({reviewedText})=>{assert.equal(reviewedText,"Draft");posts++;draft.posted_to_discord_at=date;},...plan,...inputs,NextResponse:Response,NextRequest:Request,
     process:{env:{CRON_SECRET:'test'}},getSupabaseAdmin:()=>({from:()=>query}),
     getDigestRow:()=>draft,getCompletedAnalysesForDate:()=>completed,
     readSnapshot:()=>({rows}), generateDigest:()=>{
@@ -32,7 +32,8 @@ test('COT draft resumes partial runs and never posts', async () => {
       assert.equal(body.inputSnapshot.latestDate,date);
       calls++;
       if (calls===2) return Response.json({ok:false});
-      completed.push({asset_code:body.code,result_text:'saved'});
+      assert.equal(req.headers.get('authorization'),'Bearer test');
+      completed.push({source:'cot_weekly_cron',asset_code:body.code,result_text:'saved'});
       return Response.json({ok:true,text:'saved'});
     }};
   const handler=Function(...Object.keys(deps),source.replace(/^import .*?;/gms,'').replaceAll('export ','')+';return POST')(...Object.values(deps));
@@ -45,10 +46,31 @@ test('COT draft resumes partial runs and never posts', async () => {
   for(const code of plan.currencies) await run(code);
   assert.deepEqual((await (await run('status')).json()).missing,['CAD']);
   assert.equal((await run('digest')).status,409);
+  assert.equal(posts,0);
   await run('AUD');
   await run('CAD');
   assert.equal(calls,8);
   assert.equal((await (await run('digest')).json()).done,true);
   await run('digest');
   assert.equal(digests,1);
+  assert.equal(posts,1);
+});
+
+test('Concurrent Discord send and uncertain second part never replay the first part', async () => {
+  const src=stripTypeScriptTypes(readFileSync(new URL('../lib/cot/digest.ts',import.meta.url),'utf8'));
+  const row={id:1,status:'completed',discord_text:'X'.repeat(2100)};
+  let reserved=false, requests=0;
+  const q={update:()=>q,eq:()=>q,is:()=>q,select:()=>q,
+    maybeSingle:()=>{ if(reserved)return {data:null}; reserved=true; return {data:{id:1}}; }};
+  const deps={getSupabaseAdmin:()=>({from:()=>q}),getDigestRow:async()=>row,
+    process:{env:{DISCORD_WEEKLY_WEBHOOK_URL:'https://example.invalid/'}},
+    fetch:async url=>{assert.equal(url.searchParams.get('wait'),'true');
+      if(++requests===2)throw Error('timeout');
+      return Response.json({id:'part1'});}};
+  const send=Function(...Object.keys(deps),src.slice(src.indexOf('function chunkDiscordMessage')).replaceAll('export ','')+';return postDigestToDiscord')(...Object.values(deps));
+  const run=()=>send({analysisDate:'2027-01-05',reviewedText:row.discord_text});
+  const results=await Promise.allSettled([run(),run()]);
+  assert.deepEqual(results.map(r=>r.status),['rejected','rejected']);
+  await assert.rejects(run(),/claimed/);
+  assert.equal(requests,2);
 });
