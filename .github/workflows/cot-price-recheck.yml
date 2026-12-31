@@ -1,4 +1,4 @@
-name: Verify COT daily prices
+name: Verify COT daily closes
 on:
   workflow_dispatch:
     inputs:
@@ -34,5 +34,5 @@ jobs:
             window=five-years
           fi
           curl -fsS --max-time 310 -H "Authorization: Bearer $CRON_SECRET" "https://app.haydosfx.com/api/cron/sync-cot?mode=prices-only&history=$window" |
-            jq -e 'select(has("cot")|not) | .prices | ., (.ok and (.targets > 0) and (.observations > 0))'
+            jq -e 'select(has("cot")|not) | .prices | ., (.ok and (.targets > 0) and (.observations > 0) and (.sparse | length == 0))'
 
