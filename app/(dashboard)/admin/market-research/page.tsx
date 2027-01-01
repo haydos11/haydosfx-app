@@ -1,5 +1,6 @@
 "use client";
 
+import { assess, dailyMove, signed } from "@/lib/market-research/risk";
 import * as React from "react";
 import {
   Activity,
@@ -35,6 +36,7 @@ type MarketContextGroupedRow = {
 type ContextApiResponse = {
   ok: boolean;
   error?: string;
+  missing?: string[];
   grouped?: MarketContextGroupedRow[];
 };
 
@@ -80,7 +82,7 @@ type CotResearchApiResponse = {
   analyses: CachedAnalysisRow[];
 };
 
-const DEFAULT_ASSET_CLASSES = ["yield", "vol", "index"];
+const DEFAULT_ASSET_CLASSES = ["yield", "vol", "index", "commodity", "fx", "bond"];
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
@@ -148,7 +150,7 @@ function extractSection(
 
   const lines = text.split(/\r?\n/);
   const target = `### ${heading}`.toLowerCase();
-  const start = lines.findIndex((line) => line.trim().toLowerCase() === target);
+  const start = lines.findIndex((line) => line.trim().toLowerCase() === target || line.trim().toLowerCase().startsWith(target+" ·"));
 
   if (start === -1) return "";
 
@@ -163,46 +165,6 @@ function extractSection(
   return lines.slice(start, end).join("\n").trim();
 }
 
-function inferDeskTone(
-  digest: DigestRow | null,
-  contextRows: MarketContextGroupedRow[]
-): {
-  label: string;
-  toneClass: string;
-  note: string;
-} {
-  const text = `${digest?.digest_text ?? ""} ${digest?.trade_ideas_text ?? ""}`.toLowerCase();
-
-  const indexPositive = contextRows.filter(
-    (r) => r.asset_class === "index" && (r.percent_change ?? 0) > 0
-  ).length;
-  const volSupportive = contextRows.filter(
-    (r) => r.asset_class === "vol" && (r.percent_change ?? 0) < 0
-  ).length;
-
-  if (indexPositive >= 4 && volSupportive >= 1) {
-    return {
-      label: "Supportive",
-      toneClass: "border-emerald-500/20 bg-emerald-500/10 text-emerald-200",
-      note: "Macro context is broadly supportive of continuation and pro-cyclical expressions.",
-    };
-  }
-
-  if (text.includes("avoid") || text.includes("crowded") || text.includes("squeeze")) {
-    return {
-      label: "Selective",
-      toneClass: "border-amber-500/20 bg-amber-500/10 text-amber-200",
-      note: "The best setups likely remain relative-value and selective rather than blanket directional trades.",
-    };
-  }
-
-  return {
-    label: "Balanced",
-    toneClass: "border-sky-500/20 bg-sky-500/10 text-sky-200",
-    note: "Signals are mixed enough that context should be treated as a filter, not a full override.",
-  };
-}
-
 function getStrongestWeakest(digest: DigestRow | null) {
   const strongest = extractSection(digest?.digest_text, "Strongest currencies");
   const weakest = extractSection(digest?.digest_text, "Weakest currencies");
@@ -214,7 +176,7 @@ function getStrongestWeakest(digest: DigestRow | null) {
 }
 
 function getTopTradeIdeas(digest: DigestRow | null) {
-  return extractBulletLines(digest?.trade_ideas_text, 5);
+  return extractBulletLines(extractSection(digest?.trade_ideas_text,"Best trade ideas")||digest?.trade_ideas_text, 5);
 }
 
 function getRiskBullets(digest: DigestRow | null) {
@@ -234,7 +196,7 @@ function summaryInterpretationForContext(row: MarketContextGroupedRow) {
   if (row.asset_class === "index") {
     if (pct > 1) return "Strong equity participation";
     if (pct < -1) return "Equity tone weakening";
-    return "Equity tone mixed";
+    return pct>0?"Modest gain":pct<0?"Modest loss":"Flat";
   }
 
   if (row.asset_class === "yield") {
@@ -243,7 +205,7 @@ function summaryInterpretationForContext(row: MarketContextGroupedRow) {
     return "Rates neutral";
   }
 
-  return "Context stable";
+  return (pct>0?"Rising":pct<0?"Falling":"Unchanged")+(["AUDJPY","EURCHF","COPPER"].includes(row.asset_code)?"":" · context only");
 }
 
 function groupAnalysesByPriority(analyses: CachedAnalysisRow[]) {
@@ -413,7 +375,7 @@ function TerminalStrip({
     strongest[0] ? `Leaders: ${strongest[0]}` : "Leaders: n/a",
     weakest[0] ? `Laggards: ${weakest[0]}` : "Laggards: n/a",
     ideas[0] ? `Top idea: ${ideas[0]}` : "Top idea: n/a",
-    `Regime: ${regime}`,
+    `Risk coverage · ${regime}`,
   ];
 
   return (
@@ -461,7 +423,12 @@ export default function AdminMarketResearchPage() {
     "summary"
   );
 
+  const [missing,setMissing]=React.useState<string[]>([]);
+  const sequence=React.useRef(0);
   const loadContext = React.useCallback(async () => {
+    const request=++sequence.current;
+    setContextRows([]);
+    setMissing([]);
     try {
       setBusyContext(true);
       setContextError(null);
@@ -498,14 +465,17 @@ export default function AdminMarketResearchPage() {
         throw new Error(json.error || "Failed to load market context prices");
       }
 
+      if(request!==sequence.current) return;
+      setMissing(json.missing??[]);
       setContextRows(json.grouped ?? []);
     } catch (err) {
+      if(request!==sequence.current) return;
       setContextError(
         err instanceof Error ? err.message : "Failed to load market context prices"
       );
       setContextRows([]);
     } finally {
-      setBusyContext(false);
+      if(request===sequence.current) setBusyContext(false);
     }
   }, [assetClasses, assetCodesInput, dateFrom, dateTo]);
 
@@ -565,12 +535,19 @@ export default function AdminMarketResearchPage() {
     );
   }
 
+  const deskTone=React.useMemo(()=>{
+    const risk=assess(Object.fromEntries(contextRows.map(row=>[row.asset_code,dailyMove(row,dateTo).move])));
+    const direction=risk.score??0;
+    return {...risk,toneClass:direction>=0.18?"border-emerald-500/20 bg-emerald-500/10":direction<=-0.18?
+      "border-rose-500/20 bg-rose-500/10":"border-white/10 bg-white/[0.03]"};
+  },[contextRows,dateTo]);
+  const contextRegime=deskTone.families.length+" of 4 groups";
   const contextCopyPack = React.useMemo(() => {
     if (!contextRows.length) return "";
 
     const lines = contextRows.map((row) => {
       return [
-        `${row.asset_code} (${row.asset_class})`,
+        `${row.asset_code} (${row.asset_class}) ${dailyMove(row,dateTo).status}`,
         `latest ${row.latest_date}: ${formatNumber(row.latest_close, 2)}`,
         row.previous_date
           ? `previous ${row.previous_date}: ${formatNumber(row.previous_close, 2)}`
@@ -580,8 +557,8 @@ export default function AdminMarketResearchPage() {
       ].join(" | ");
     });
 
-    return [`Market context price pack from ${dateFrom} to ${dateTo}:`, ...lines].join("\n");
-  }, [contextRows, dateFrom, dateTo]);
+    return [`Market context price pack from ${dateFrom} to ${dateTo}:`, deskTone.label, deskTone.note, deskTone.detail, ...lines].join("\n");
+  }, [contextRows, dateFrom, dateTo, deskTone]);
 
   const inheritedBiasPack = React.useMemo(() => {
     const parts: string[] = [];
@@ -610,7 +587,8 @@ export default function AdminMarketResearchPage() {
     const sections: string[] = [
       "You are helping me build next-release FX trade ideas.",
       "Use the inherited COT bias, the prior-report and exact seven-day positioning changes, and the current market context together.",
-      "Assess whether the current Mon-Wed macro context confirms or conflicts with the inherited positioning story.",
+      "Assess whether the selected daily context confirms or conflicts with the inherited positioning story.",
+      "Exclude stale or incomplete comparisons. Separate price evidence from positioning and name the strongest counterexample. Avoid repeating the same theme across sections.",
       "Then produce the best trend, pullback, or relative-value ideas for before the next COT release.",
       "",
       "Output:",
@@ -634,36 +612,21 @@ export default function AdminMarketResearchPage() {
   const strongestWeakest = React.useMemo(() => getStrongestWeakest(digest), [digest]);
   const topIdeas = React.useMemo(() => getTopTradeIdeas(digest), [digest]);
   const topRisks = React.useMemo(() => getRiskBullets(digest), [digest]);
-  const deskTone = React.useMemo(() => inferDeskTone(digest, contextRows), [digest, contextRows]);
-
-  const contextRegime = React.useMemo(() => {
-    const indexUp = contextRows.filter(
-      (r) => r.asset_class === "index" && (r.percent_change ?? 0) > 0
-    ).length;
-    const volDown = contextRows.filter(
-      (r) => r.asset_class === "vol" && (r.percent_change ?? 0) < 0
-    ).length;
-
-    if (indexUp >= 4 && volDown >= 1) return "Supportive risk tone";
-    if (volDown >= 1) return "Improving volatility backdrop";
-    return "Mixed macro tone";
-  }, [contextRows]);
-
   const alignmentSummary = React.useMemo(() => {
     return [
-      `Desk tone: ${deskTone.label}.`,
+      deskTone.detail,
       strongestWeakest.strongest.length
         ? `Inherited leaders: ${strongestWeakest.strongest.join(" | ")}`
         : "Inherited leaders not extracted yet.",
       strongestWeakest.weakest.length
         ? `Inherited laggards: ${strongestWeakest.weakest.join(" | ")}`
         : "Inherited laggards not extracted yet.",
-      `Current context regime: ${contextRegime}.`,
+
       topIdeas.length
         ? `Top ideas: ${topIdeas.slice(0, 4).join(" | ")}`
         : "No trade ideas extracted yet.",
     ].join("\n\n");
-  }, [contextRegime, deskTone.label, strongestWeakest, topIdeas]);
+  }, [deskTone.detail, strongestWeakest, topIdeas]);
 
   async function copyText(text: string) {
     if (!text) return;
@@ -692,7 +655,7 @@ export default function AdminMarketResearchPage() {
             strongest={strongestWeakest.strongest}
             weakest={strongestWeakest.weakest}
             ideas={topIdeas}
-            regime={contextRegime}
+            regime={deskTone.weight+"% of model weight"}
           />
 
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-6">
@@ -710,9 +673,9 @@ export default function AdminMarketResearchPage() {
               tone={deskTone.toneClass}
             />
             <SummaryTile
-              label="Context Regime"
-              value={contextRegime}
-              note={`${contextRows.length} assets loaded`}
+              label="Daily risk score"
+              value={deskTone.score==null?"—":signed(deskTone.score*100)}
+              note={contextRegime+" · −100 to +100"}
               icon={<Activity size={14} />}
             />
             <SummaryTile
@@ -793,7 +756,7 @@ export default function AdminMarketResearchPage() {
                   Asset classes
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {["yield", "vol", "index", "commodity"].map((assetClass) => {
+                  {DEFAULT_ASSET_CLASSES.map((assetClass) => {
                     const active = assetClasses.includes(assetClass);
 
                     return (
@@ -1037,8 +1000,8 @@ export default function AdminMarketResearchPage() {
               {alignmentTab === "summary" ? (
                 <div className="space-y-4">
                   <div className={`rounded-2xl border p-4 ${deskTone.toneClass}`}>
-                    <div className="text-sm font-medium">{deskTone.label}</div>
-                    <div className="mt-1 text-sm leading-6">{deskTone.note}</div>
+                    <div className="text-sm font-medium">Daily group scores</div>
+                    <div className="mt-1 text-sm leading-6">Regional equities 40% · FX 25% · inverted VIX 20% · copper 15%. Available weights are rescaled. Yields, bonds, USDJPY, gold and oil provide context only.</div>
                   </div>
 
                   <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
@@ -1130,6 +1093,7 @@ export default function AdminMarketResearchPage() {
               </TabButton>
             </div>
 
+            {missing.length>0 && <p className="mb-4 text-sm text-amber-300">No prices in this range · {missing.join(", ")}</p>}
             {contextTab === "board" ? (
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {contextRows.length ? (
@@ -1157,7 +1121,7 @@ export default function AdminMarketResearchPage() {
                         <div className="text-3xl font-semibold tracking-tight text-white">
                           {formatNumber(row.latest_close, 2)}
                         </div>
-                        <div className="mt-1 text-xs text-neutral-500">{row.latest_date}</div>
+                        <div className="mt-1 text-xs text-neutral-500">{row.latest_date} · vs {row.previous_date??"—"}</div>
                       </div>
 
                       <div className="mt-4 flex items-center justify-between gap-3">
@@ -1175,7 +1139,7 @@ export default function AdminMarketResearchPage() {
                       </div>
 
                       <div className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-neutral-300">
-                        {summaryInterpretationForContext(row)}
+                        {dailyMove(row,dateTo).move==null?dailyMove(row,dateTo).status+" · excluded":summaryInterpretationForContext(row)}
                       </div>
                     </div>
                   ))

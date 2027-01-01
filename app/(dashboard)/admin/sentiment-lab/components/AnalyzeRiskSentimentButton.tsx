@@ -111,6 +111,7 @@ export type RiskSentimentAnalysisInput = {
   rolling4hScoreChange: number | null;
   updatedAt: string | null;
   summaryText: string | null;
+  diagnostics?: { feedIssues: string[]; marketCautions: string[] } | null;
   topSupportive: string[];
   topDefensive: string[];
   sleeves?: Record<SleeveKey, SleeveInput> | null;
@@ -156,6 +157,8 @@ function fmtPct(v?: number | null): string {
 
 function labelRegime(regime: string) {
   switch (regime) {
+    case "quiet": return "Muted moves";
+    case "divergent": return "Conflicting moves";
     case "strong_risk_on":
       return "Strong Risk On";
     case "mild_risk_on":
@@ -183,7 +186,7 @@ function labelTapeQuality(value: RiskSentimentAnalysisInput["tapeQuality"]) {
     case "narrow_supportive":
       return "Narrow Supportive";
     case "defensive_divergence":
-      return "Defensive Divergence";
+      return "Narrow Defensive";
     case "broad_defensive":
       return "Broad Defensive";
     default:
@@ -205,6 +208,8 @@ function labelSessionName(value: "asia" | "london" | "newyork") {
 function buildRiskSentimentPrompt(input: RiskSentimentAnalysisInput) {
   const compact = {
     regime: input.regime,
+    drivers: input.summaryText,
+    diagnostics: input.diagnostics,
     score: input.score,
     confidence: input.confidence,
     breadth: input.breadth,
@@ -230,11 +235,11 @@ function buildRiskSentimentPrompt(input: RiskSentimentAnalysisInput) {
     "You may infer broad implications from the direction of the assets shown.",
     "",
     "Important interpretation rules:",
-    "1. Prioritise sleeves first: equities, FX carry, currency flows, vol, rates, commodities.",
-    "2. Use session summary next: Asia, London, New York, Day.",
+    "1. Use the supplied one-hour regime. Regional equities, AUDJPY/EURCHF, inverted VIX and copper vote. Other assets and broad FX flows provide context only. Confidence is available weight.",
+    "2. Contrast the latest hour with a measured UTC session score only if available. Scores are normalized, not returns. Never read missing data as flat.",
     "3. Use currencyFlowSummary to judge whether beta FX, defensive FX, and USD are confirming or conflicting.",
-    "4. Tape quality matters more than isolated asset moves.",
-    "5. If confirmation is incomplete, say so clearly and reduce aggressiveness.",
+    "4. Cite the largest drivers and one specific divergence with numbers. Distinguish quiet prices from conflicting directions. Mention delayed observations first.",
+    "5. Avoid generic desk phrases and repeating evidence across sections. Skip ideas when evidence is weak or historical.",
     "",
     "JSON INPUT:",
     "```json",
@@ -248,7 +253,7 @@ function buildRiskSentimentPrompt(input: RiskSentimentAnalysisInput) {
     "### What would invalidate it",
     "",
     "Rules:",
-    "- Write 8 to 12 bullets total.",
+    "- Write 4 to 6 distinct bullets total.",
     "- Keep it concise, sharp, and trader-relevant.",
     "- Trade ideas should be practical, not vague.",
     "- Mention when the signal is not strong enough for aggressive positioning.",
@@ -535,7 +540,7 @@ export default function AnalyzeRiskSentimentButton({
                     {labelRegime(input.regime)}
                   </span>
                   <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-neutral-300">
-                    Confidence {confidenceLabel(input.confidence)}
+                    Weight covered {fmtPct((input.confidence??0)*100)}
                   </span>
                   <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-neutral-300">
                     Tape {labelTapeQuality(input.tapeQuality)}
@@ -545,7 +550,7 @@ export default function AnalyzeRiskSentimentButton({
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   <MetricCard label="Score" value={fmtNum(input.score)} />
                   <MetricCard
-                    label="Breadth"
+                    label="Risk-on groups"
                     value={fmtPct(input.breadth != null ? input.breadth * 100 : null)}
                   />
                   <MetricCard
@@ -556,7 +561,7 @@ export default function AnalyzeRiskSentimentButton({
                         : "N/A"
                     }
                   />
-                  <MetricCard label="Last Update" value={fmtNum(input.previousScoreChange)} />
+                  <MetricCard label="15 minute change" value={fmtNum(input.previousScoreChange)} />
                   <MetricCard label="2h Drift" value={fmtNum(input.rolling2hScoreChange)} />
                   <MetricCard
                     label="Updated"
@@ -601,10 +606,10 @@ export default function AnalyzeRiskSentimentButton({
 
             {input.sessionSummary && (
               <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                <SessionCard title="Asia" label={input.sessionSummary.labels.asia} value={fmtPct(input.sessionSummary.scores.asia)} />
-                <SessionCard title="London" label={input.sessionSummary.labels.london} value={fmtPct(input.sessionSummary.scores.london)} />
-                <SessionCard title="New York" label={input.sessionSummary.labels.newyork} value={fmtPct(input.sessionSummary.scores.newyork)} />
-                <SessionCard title="Day" label={input.sessionSummary.labels.day} value={fmtPct(input.sessionSummary.scores.day)} />
+                <SessionCard title="Asia" label={input.sessionSummary.labels.asia} value={fmtNum(input.sessionSummary.scores.asia)} />
+                <SessionCard title="London" label={input.sessionSummary.labels.london} value={fmtNum(input.sessionSummary.scores.london)} />
+                <SessionCard title="New York" label={input.sessionSummary.labels.newyork} value={fmtNum(input.sessionSummary.scores.newyork)} />
+                <SessionCard title="Day" label={input.sessionSummary.labels.day} value={fmtNum(input.sessionSummary.scores.day)} />
               </div>
             )}
 

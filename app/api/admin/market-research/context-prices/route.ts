@@ -1,3 +1,5 @@
+import { assets } from "@/lib/market-research/feeds";
+import { getAccessState } from "@/lib/auth/access";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getMarketContextPrices,
@@ -14,6 +16,7 @@ function parseCsv(value: string | null): string[] {
 
 export async function GET(req: NextRequest) {
   try {
+    if(!(await getAccessState()).isAdmin) return NextResponse.json({ok:false,error:"Admin required"},{status:403});
     const { searchParams } = new URL(req.url);
 
     const dateFrom = searchParams.get("dateFrom");
@@ -28,6 +31,8 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const span=(Date.parse(dateTo)-Date.parse(dateFrom))/86400000;
+    if(!(span>=0&&span<=3660)) return NextResponse.json({ok:false,error:"Choose a valid date range up to ten years."},{status:400});
     const rows = await getMarketContextPrices({
       dateFrom,
       dateTo,
@@ -41,6 +46,8 @@ export async function GET(req: NextRequest) {
       ok: true,
       rows,
       grouped,
+      missing:assets.filter(([code,kind])=>(!assetClasses.length||assetClasses.includes(kind))&&
+        (!assetCodes.length||assetCodes.includes(code))&&!grouped.some(r=>r.asset_code===code)).map(a=>a[0]),
     });
   } catch (error) {
     return NextResponse.json(

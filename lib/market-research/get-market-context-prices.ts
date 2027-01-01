@@ -1,3 +1,4 @@
+import { assets, loadBars } from "./feeds";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type {
   MarketContextGroupedRow,
@@ -26,41 +27,35 @@ export async function getMarketContextPrices({
   assetClasses = [],
   assetCodes = [],
 }: GetMarketContextPricesParams): Promise<MarketContextPriceRow[]> {
-  const supabase = getSupabaseAdmin();
-
-  let query = supabase
-    .from("market_context_prices_daily")
-    .select(
-      "asset_code, asset_class, yahoo_symbol, price_date, close, source, updated_at"
-    )
-    .gte("price_date", dateFrom)
-    .lte("price_date", dateTo)
-    .order("asset_code", { ascending: true })
-    .order("price_date", { ascending: true });
-
-  if (assetClasses.length > 0) {
-    query = query.in("asset_class", assetClasses);
+  const selected=assets.filter(([code,kind])=>
+    (!assetClasses.length||assetClasses.includes(kind))&&(!assetCodes.length||assetCodes.includes(code)));
+  const merged=new Map<string,MarketContextPriceRow>();
+  const db=getSupabaseAdmin();
+  const fresh=loadBars(true,selected);
+  // Page in a deterministic order so the API row limit cannot drop whole markets.
+  for(let offset=0;offset<50000;offset+=800){
+    const {data,error}=await db.from("market_context_prices_daily")
+      .select("asset_code,asset_class,yahoo_symbol,price_date,close,source,updated_at")
+      .gte("price_date",dateFrom).lte("price_date",dateTo)
+      .order("asset_code").order("price_date").range(offset,offset+799);
+    if(error||!data?.length) break;
+    for(const row of data){
+      const code=row.yahoo_symbol==="^IRX"?"US3M":row.asset_code;
+      const close=toNumber(row.close);
+      if(!selected.some(a=>a[0]===code && a[2]===row.yahoo_symbol)||close==null||close<=0||
+        [0,6].includes(new Date(row.price_date).getUTCDay())) continue;
+      merged.set(code+row.price_date,{...row,asset_code:code,close});
+    }
+    if(data.length<800) break;
   }
-
-  if (assetCodes.length > 0) {
-    query = query.in("asset_code", assetCodes);
+  for(const {code,kind,symbol,bars} of await fresh){
+    for(const {price,date,ms} of bars){
+      if(date<dateFrom||date>dateTo||ms>Date.now()) continue;
+      merged.set(code+date,{asset_code:code,asset_class:kind,yahoo_symbol:symbol,price_date:date,
+        close:price,source:symbol==="MT5"?"MT5":"Yahoo",updated_at:new Date(ms).toISOString()});
+    }
   }
-
-  const { data, error } = await query;
-
-  if (error) {
-    throw new Error(`Failed to load market context prices: ${error.message}`);
-  }
-
-  return (data ?? []).map((row) => ({
-    asset_code: String(row.asset_code),
-    asset_class: String(row.asset_class),
-    yahoo_symbol: String(row.yahoo_symbol ?? ""),
-    price_date: String(row.price_date).slice(0, 10),
-    close: toNumber(row.close),
-    source: row.source ? String(row.source) : null,
-    updated_at: String(row.updated_at),
-  }));
+  return [...merged.values()];
 }
 
 export function groupMarketContextPrices(

@@ -1,6 +1,6 @@
 "use client";
 
-import RiskSentimentGauge from "./RiskSentimentGauge";
+
 import { useEffect, useMemo, useState } from "react";
 import AnalyzeRiskSentimentButton, {
   type RiskSentimentAnalysisInput,
@@ -222,6 +222,8 @@ function countdownToNextQuarterHour(nowMs: number) {
 
 function labelRegime(regime: string | undefined) {
   switch (regime) {
+    case "quiet": return "Muted moves";
+    case "divergent": return "Conflicting moves";
     case "strong_risk_on":
       return "Strong Risk On";
     case "mild_risk_on":
@@ -297,31 +299,6 @@ function shortClass(assetClass: string) {
   }
 }
 
-function summarizeMove(snapshot: Snapshot) {
-  const regime = labelRegime(snapshot.regime);
-  const state = snapshot.improving
-    ? "improving"
-    : snapshot.degrading
-      ? "softening"
-      : "holding steady";
-
-  return `${regime} tone, currently ${state}.`;
-}
-
-function buildMeaning(snapshot: Snapshot) {
-  const breadthPct = Math.round(snapshot.breadth * 100);
-
-  if (snapshot.regime === "strong_risk_on" || snapshot.regime === "mild_risk_on") {
-    return `Markets are leaning pro-risk. Breadth is ${breadthPct}%, so the tone is constructive, but it still needs broader follow-through to stay clean.`;
-  }
-
-  if (snapshot.regime === "strong_risk_off" || snapshot.regime === "mild_risk_off") {
-    return `Markets are leaning defensive. Breadth is ${breadthPct}%, so safer assets have a better backdrop unless risk markets reassert themselves.`;
-  }
-
-  return `Cross-asset signals are mixed. Some assets support appetite while others push back, so this is not yet a clean one-way regime.`;
-}
-
 function buildLadderRows(
   prices: PriceRow[],
   components: Record<string, SnapshotComponent>
@@ -334,7 +311,7 @@ function buildLadderRows(
     return {
       code: row.asset_code,
       name: readableAssetName(row.asset_code, row.asset_name),
-      shortClass: shortClass(row.asset_class),
+      shortClass: shortClass(row.asset_class)+(component?"":row.hour_change_pct==null?" · gap":" · context"),
       assetClass: row.asset_class,
       score,
       normalized,
@@ -382,11 +359,11 @@ function labelTapeQuality(value: Interpretation["tapeQuality"] | undefined) {
     case "narrow_supportive":
       return "Narrow Supportive";
     case "defensive_divergence":
-      return "Defensive Divergence";
+      return "Narrow Defensive";
     case "broad_defensive":
       return "Broad Defensive";
     default:
-      return "Mixed";
+      return "No clear direction";
   }
 }
 
@@ -419,7 +396,7 @@ export default function RiskSentimentLab() {
 
     async function load() {
       try {
-        const res = await fetch("/api/market-sentiment/latest", {
+        const res = await fetch("/api/admin/market-research/intraday", {
           cache: "no-store",
         });
         const json: ApiResponse = await res.json();
@@ -489,18 +466,18 @@ export default function RiskSentimentLab() {
 
     return {
       regime: data.snapshot.regime,
-      score: data.snapshot.score ?? null,
+      score: data.snapshot.score * 36,
       confidence: data.snapshot.confidence ?? null,
       breadth: data.snapshot.breadth ?? null,
       improving: data.snapshot.improving ?? null,
       degrading: data.snapshot.degrading ?? null,
-      previousScoreChange: data.snapshot.previous_score_change ?? null,
+      previousScoreChange: data.snapshot.previous_score_change==null?null:data.snapshot.previous_score_change*36,
       londonChangeScore: data.snapshot.london_change_score ?? null,
       sessionChangeScore: data.snapshot.session_change_score ?? null,
       previousDaySameTimeScoreChange:
         data.snapshot.previous_day_same_time_score_change ?? null,
-      rolling2hScoreChange: data.snapshot.rolling_2h_score_change ?? null,
-      rolling4hScoreChange: data.snapshot.rolling_4h_score_change ?? null,
+      rolling2hScoreChange: data.snapshot.rolling_2h_score_change==null?null:data.snapshot.rolling_2h_score_change*36,
+      rolling4hScoreChange: data.snapshot.rolling_4h_score_change==null?null:data.snapshot.rolling_4h_score_change*36,
       updatedAt: data.snapshot.ts ?? null,
       summaryText: data.snapshot.summary_text ?? null,
       topSupportive,
@@ -546,7 +523,7 @@ export default function RiskSentimentLab() {
 
         <div className="text-right">
           <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
-            Next data window
+            Next quarter hour
           </div>
           <div className="mt-0.5 text-[18px] font-semibold text-slate-100">
             {countdown}
@@ -554,7 +531,7 @@ export default function RiskSentimentLab() {
 
           {aiInput ? (
             <div className="mt-2 flex justify-end">
-              <AnalyzeRiskSentimentButton input={aiInput} compact />
+              <AnalyzeRiskSentimentButton key={data?.snapshot?.ts} input={aiInput} compact />
             </div>
           ) : null}
         </div>
@@ -585,7 +562,7 @@ export default function RiskSentimentLab() {
                   </span>
 
                   <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-slate-300">
-                    Confidence: {confidenceLabel(data.snapshot.confidence)}
+                    Weight covered · {Math.round(data.snapshot.confidence*100)}%
                   </span>
                 </div>
 
@@ -594,14 +571,30 @@ export default function RiskSentimentLab() {
                     Risk state
                   </div>
 
-                  <RiskSentimentGauge score={visualScore} />
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>Risk-off</span><strong className="text-2xl text-white">{Math.round(data.snapshot.score*18*2)}</strong><span>Risk-on</span>
+                  </div>
+                  <div className="relative my-3 h-2 rounded-full bg-gradient-to-r from-rose-500 via-slate-600 to-emerald-400">
+                    <span className="absolute -top-1 h-4 w-1 -translate-x-1/2 rounded bg-white" style={{left:visualScore+"%"}} />
+                  </div>
+                  <div className="text-xs text-slate-400">1H · −100 to +100 · regional equities 40%, FX 25%, inverse VIX 20%, copper 15%</div>
+                  <div className="mt-4 flex items-end gap-1" aria-label="Comparable quarter-hour observations">
+                    {Array.from({length:25},(_,i)=>{
+                      const time=Date.parse(data.snapshot!.ts)-(24-i)*900000;
+                      const item=data.history.find(h=>Date.parse(h.ts)===time);
+                      return <div key={time} title={new Date(time).toLocaleTimeString()+" · "+(item?Math.round(item.score*36):"No comparison")} className="relative h-12 flex-1 bg-white/5">
+                        {item&&<span className={"absolute inset-x-0 "+(item.score>0?"bottom-1/2 bg-emerald-400":"top-1/2 bg-rose-400")} style={{height:Math.max(2,Math.abs(item.score)*18)+"%"}}/>}
+                      </div>;
+                    })}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">Last six hours · gaps mark unavailable or different asset sets</p>
 
                   <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
                     <p className="text-[17px] font-semibold text-white">
-                      {summarizeMove(data.snapshot)}
+                      {data.snapshot.summary_text}
                     </p>
                     <p className="mt-2.5 text-sm leading-7 text-slate-300">
-                      {buildMeaning(data.snapshot)}
+                      {data.snapshot.previous_score_change==null?"No matching comparison 15 minutes earlier.":data.snapshot.improving?"Risk appetite strengthened over 15 minutes.":data.snapshot.degrading?"Risk appetite weakened over 15 minutes.":"Little change over 15 minutes."}
                     </p>
                   </div>
                 </div>
@@ -626,8 +619,8 @@ export default function RiskSentimentLab() {
                     tone="neutral"
                   />
                   <SignalBox
-                    label="Since last update"
-                    value={fmtNum(data.snapshot.previous_score_change)}
+                    label="15 min change"
+                    value={fmtNum(data.snapshot.previous_score_change==null?null:data.snapshot.previous_score_change*36)}
                     tone={
                       (data.snapshot.previous_score_change ?? 0) >= 0
                         ? "positive"
@@ -635,7 +628,7 @@ export default function RiskSentimentLab() {
                     }
                   />
                   <SignalBox
-                    label="Breadth"
+                    label="Risk-on groups"
                     value={`${Math.round(data.snapshot.breadth * 100)}%`}
                     tone="neutral"
                   />
@@ -643,11 +636,11 @@ export default function RiskSentimentLab() {
 
                 <div className="mt-3 rounded-2xl border border-white/10 bg-black/20 p-4">
                   <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">
-                    Trade translation
+                    Group scores · −100 to +100
                   </div>
                   <p className="mt-2 text-sm leading-7 text-slate-200">
                     {interpretation?.tradeTranslation ??
-                      "Mixed tape. Best to stay selective until alignment improves."}
+                      "No comparable groups."}
                   </p>
                 </div>
 
@@ -700,7 +693,7 @@ export default function RiskSentimentLab() {
 
                 <div className="mt-3 grid gap-2.5 md:grid-cols-2">
                   <SummaryList
-                    title="Best expressions"
+                    title="Aligned moves"
                     tone="positive"
                     items={interpretation?.bestExpressions ?? topSupportive}
                   />
@@ -739,7 +732,7 @@ export default function RiskSentimentLab() {
                       Session read
                     </div>
                     <div className="mt-1 text-sm text-slate-300">
-                      Explicit session flows instead of a single London-only reference
+                      UTC windows 00–08, 08–13 and 13–24 · scores from −100 to +100
                     </div>
                   </div>
 
@@ -747,22 +740,22 @@ export default function RiskSentimentLab() {
                     <SessionCard
                       title="Asia"
                       label={interpretation.sessionSummary.labels.asia}
-                      value={fmtPct(interpretation.sessionSummary.scores.asia)}
+                      value={fmtNum(interpretation.sessionSummary.scores.asia)}
                     />
                     <SessionCard
                       title="London"
                       label={interpretation.sessionSummary.labels.london}
-                      value={fmtPct(interpretation.sessionSummary.scores.london)}
+                      value={fmtNum(interpretation.sessionSummary.scores.london)}
                     />
                     <SessionCard
                       title="New York"
                       label={interpretation.sessionSummary.labels.newyork}
-                      value={fmtPct(interpretation.sessionSummary.scores.newyork)}
+                      value={fmtNum(interpretation.sessionSummary.scores.newyork)}
                     />
                     <SessionCard
                       title="Day"
                       label={interpretation.sessionSummary.labels.day}
-                      value={fmtPct(interpretation.sessionSummary.scores.day)}
+                      value={fmtNum(interpretation.sessionSummary.scores.day)}
                     />
                   </div>
                 </div>
@@ -800,7 +793,7 @@ export default function RiskSentimentLab() {
                       Risk ladder
                     </div>
                     <div className="mt-1 text-sm text-slate-300">
-                      Asset-level view under the sleeve model
+                      Context assets have no directional vote. Times shown in UTC.
                     </div>
                   </div>
                   <div className="text-right text-[11px] text-slate-400">
@@ -894,9 +887,9 @@ export default function RiskSentimentLab() {
 
                             <div className="mt-1.5 flex justify-end">
                               <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                                Session:{" "}
+                                Observed · {" "}
                                 <span className={`font-medium ${sessionTone(activeSessionValue)}`}>
-                                  {fmtPct(activeSessionValue)}
+                                  {data.prices.find(p=>p.asset_code===row.code)?.ts.slice(11,16)}
                                 </span>
                               </span>
                             </div>
@@ -1051,13 +1044,13 @@ function SleeveCard({
         </span>
       </div>
       <div className="mt-1 text-sm font-semibold text-white">
-        {labelSleeveState(sleeve.state)}
+        {health.state==="unavailable"?"Unavailable":sleeve.key==="rates"?"Context only":labelSleeveState(sleeve.state)}
       </div>
       <div className="mt-1 text-xs text-slate-400">
-        Agreement {Math.round(sleeve.agreement * 100)}%
+        {sleeve.key!=="rates"&&health.state!=="unavailable"?"Agreement "+Math.round(sleeve.agreement * 100)+"%":""}
       </div>
       <div className="mt-2 text-xs text-slate-300">
-        Leaders: {sleeve.leaders.join(", ") || "—"}
+        {sleeve.laggards.length?"Defensive · "+sleeve.laggards.join(", "):sleeve.leaders.join(", ")}
       </div>
       <div className="mt-2 text-[11px] leading-5 text-slate-400">{health.note}</div>
     </div>
