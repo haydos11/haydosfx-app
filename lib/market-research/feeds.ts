@@ -27,10 +27,16 @@ const read=unstable_cache(async(code:string,symbol:string,daily:boolean):Promise
     }).reverse();
   }
   const query=daily?"range=2y&interval=1d":"range=5d&interval=5m";
-  for(const host of ["query1","query2"]){
+  // Futures sometimes omit five-minute bars. Keep the same contract and
+  // preserve actual timestamps when falling back to a coarser interval.
+  const requests = !daily && symbol.endsWith("=F")
+    ? [query,"range=5d&interval=15m","range=1d&interval=5m"] : [query];
+  const deadline=Date.now()+12500;
+  for(const params of requests) for(const host of ["query1","query2"]){
+    if(Date.now()>=deadline) break;
     try{
-      const res=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+query,
-        {cache:"no-store",headers:{"User-Agent":"Mozilla/5.0"},signal:AbortSignal.timeout(4500)});
+      const res=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+params,
+        {cache:"no-store",headers:{"User-Agent":"Mozilla/5.0"},signal:AbortSignal.timeout(3000)});
       if(!res.ok) continue;
       const chart:Chart=(await res.json()).chart?.result?.[0];
       const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:chart.meta?.exchangeTimezoneName||"UTC"});
