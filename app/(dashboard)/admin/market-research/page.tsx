@@ -542,6 +542,7 @@ export default function AdminMarketResearchPage() {
       "border-rose-500/20 bg-rose-500/10":"border-white/10 bg-white/[0.03]"};
   },[contextRows,dateTo]);
   const contextRegime=deskTone.families.length+" of 4 groups";
+  const dates=[...new Set(contextRows.map(row=>row.latest_date))].sort();
   const contextCopyPack = React.useMemo(() => {
     if (!contextRows.length) return "";
 
@@ -1093,6 +1094,10 @@ export default function AdminMarketResearchPage() {
               </TabButton>
             </div>
 
+            {dates.length>0 && <p className="mb-4 text-sm text-neutral-300">
+              {dates.length>1?"Different latest sessions · "+dates.join(" / "):"Latest session · "+dates[0]}
+              {" · Current-day prices may still change. MT5 daily candles and exchange sessions can close at different times."}
+            </p>}
             {missing.length>0 && <p className="mb-4 text-sm text-amber-300">No prices in this range · {missing.join(", ")}</p>}
             {contextTab === "board" ? (
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
