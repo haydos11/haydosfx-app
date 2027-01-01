@@ -25,11 +25,13 @@ type CotDateRow = {
 };
 
 type ExistingPriceRow = {
+  source:string; close:number;
   market_code: string;
   price_date: string;
 };
 
 type ExistingFxIndexPriceRow = {
+  source:string; close:number;
   pair_code: string;
   price_date: string;
 };
@@ -55,11 +57,6 @@ export type SyncCotMarketPricesResult = {
   marketPricesInserted: number;
   fxHelperPricesInserted: number;
   cutoff: string;
-  failed?:string[];
-  sparse?:string[];
-  observations?:number;
-  targets?:number;
-  endExclusive?:string;
 };
 
 function cutoffDate(years: number): string {
@@ -164,7 +161,7 @@ async function fetchAllExistingPrices(
 
     const { data, error } = await supabase
       .from("cot_market_prices_daily")
-      .select("market_code, price_date").not("close","is",null).order("market_code").order("price_date")
+      .select("market_code, price_date, source, close").not("close","is",null).order("market_code").order("price_date")
       .in("market_code", marketCodes)
       .gte("price_date", minDate)
       .range(from, to);
@@ -219,7 +216,7 @@ async function fetchAllExistingFxIndexPrices(
 
     const { data, error } = await supabase
       .from("cot_fx_index_prices_daily")
-      .select("pair_code, price_date").not("close","is",null).order("pair_code").order("price_date")
+      .select("pair_code, price_date, source, close").not("close","is",null).order("pair_code").order("price_date")
       .in("pair_code", pairCodes)
       .gte("price_date", minDate)
       .range(from, to);
@@ -243,14 +240,38 @@ async function fetchAllExistingFxIndexPrices(
   return allRows;
 }
 
+// Spot FX is already in broker quote order. Apply the contract inversion only
+// to the market table. The helper table always stores the original pair.
+function brokerSymbol(symbol:string) {
+  if (/^[A-Z]{6}=X$/.test(symbol)) return symbol.slice(0,6);
+  const proxies:Record<string,string>={"GC=F":"XAUUSD","NQ=F":"NAS100","YM=F":"US30"};
+  return proxies[symbol];
+}
+async function brokerCloses(cutoff:string, dates:Set<string>){
+  const db=getSupabaseAdmin();
+  const out=new Map<string,number>();
+  for(let i=0;;i+=500){
+    const {data,error}=await db.from("fx_candles").select("symbol,time,close")
+      .eq("timeframe","D1").eq("source","mt5").gte("time",cutoff+"T00:00:00Z")
+      .lte("time",cutoffRecent(0)+"T00:00:00Z")
+      .order("time").order("symbol").range(i,i+499);
+    if(error)throw Error("Failed to load D1 candles: "+error.message);
+    for(const r of data??[]){
+      const date=isoDate(r.time);
+      const close=Number(r.close);
+      if(dates.has(date)&&Number.isFinite(close)&&close>0)out.set(r.symbol+"__"+date,close);
+    }
+    if(!data||data.length<500)break;
+  }
+  return out;
+}
+
 export async function syncCotMarketPrices(
-  mode: "full" | "recent" | "five-years" = "recent"
+  mode: "full" | "recent" = "recent"
 ): Promise<SyncCotMarketPricesResult> {
   const supabase = getSupabaseAdmin();
 
-  if(mode!=="full")return collectDaily(mode==="five-years");
-  // Preserve the legacy ten-year COT-only rebuild for existing manual callers.
-  const cutoff = cutoffDate(10);
+  const cutoff = mode === "full" ? cutoffDate(10) : cutoffRecent(35);
 
   console.log(`[price-sync] mode=${mode} cutoff=${cutoff}`);
 
@@ -329,6 +350,11 @@ export async function syncCotMarketPrices(
 
   const neededFxDates = new Set<string>();
 
+  const dates=new Set(dateRows.flatMap(r=>[isoDate(r.report_date),publication(isoDate(r.report_date))]));
+  const broker=await brokerCloses(cutoff,dates);
+  const marketCache=new Map(existingPrices.map(r=>[r.market_code+"__"+isoDate(r.price_date),r] as const));
+  const fxCache=new Map(existingFxIndexPrices.map(r=>[r.pair_code+"__"+isoDate(r.price_date),r] as const));
+
   let currentMarket: string | null = null;
   let fetchedReportForCurrentMarket = 0;
   let fetchedReleaseForCurrentMarket = 0;
@@ -369,21 +395,25 @@ export async function syncCotMarketPrices(
 
     const updatedAt = new Date().toISOString();
 
-    if (existingSet.has(reportKey)) {
+    const reportD1=broker.get(brokerSymbol(mapping.symbol)+"__"+reportDate);
+    const reportCached=marketCache.get(reportKey);
+    if (existingSet.has(reportKey) && (reportD1==null || !reportCached ||
+      (reportCached.source==="mt5" && Number(reportCached.close)===applyPriceRules(reportD1,mapping)))) {
       skippedReportForCurrentMarket += 1;
     } else {
-      const rawReportClose = await yahooCloseOn(mapping.symbol, reportDate);
+      const rawReportClose = reportD1 ?? await yahooCloseOn(mapping.symbol, reportDate);
       const reportClose = applyPriceRules(rawReportClose, mapping);
 
       if (reportClose!=null) marketPriceRowsToInsert.push({
         market_code: row.market_code,
         price_date: reportDate,
         close: reportClose,
-        source: "yahoo",
+        source: reportD1!=null?"mt5":"yahoo",
         updated_at: updatedAt,
       });
 
-      existingSet.add(reportKey);
+      if(reportClose!=null)existingSet.add(reportKey);
+      marketCache.delete(reportKey);
       fetchedReportForCurrentMarket += 1;
 
       console.log(
@@ -392,21 +422,25 @@ export async function syncCotMarketPrices(
     }
 
     if(releaseDate>cutoffRecent(0)) continue;
-    if (existingSet.has(releaseKey)) {
+    const releaseD1=broker.get(brokerSymbol(mapping.symbol)+"__"+releaseDate);
+    const releaseCached=marketCache.get(releaseKey);
+    if (existingSet.has(releaseKey) && (releaseD1==null || !releaseCached ||
+      (releaseCached.source==="mt5" && Number(releaseCached.close)===applyPriceRules(releaseD1,mapping)))) {
       skippedReleaseForCurrentMarket += 1;
     } else {
-      const rawReleaseClose = await yahooCloseOn(mapping.symbol, releaseDate);
+      const rawReleaseClose = releaseD1 ?? await yahooCloseOn(mapping.symbol, releaseDate);
       const releaseClose = applyPriceRules(rawReleaseClose, mapping);
 
       if (releaseClose!=null) marketPriceRowsToInsert.push({
         market_code: row.market_code,
         price_date: releaseDate,
         close: releaseClose,
-        source: "yahoo_release",
+        source: releaseD1!=null?"mt5":"yahoo_release",
         updated_at: updatedAt,
       });
 
-      existingSet.add(releaseKey);
+      if(releaseClose!=null)existingSet.add(releaseKey);
+      marketCache.delete(releaseKey);
       fetchedReleaseForCurrentMarket += 1;
 
       console.log(
@@ -437,18 +471,20 @@ export async function syncCotMarketPrices(
 
     for (const priceDate of fxDatesSorted) {
       const key = `${pair.pair_code}__${priceDate}`;
-      if (existingFxIndexSet.has(key)) {
+      const d1=broker.get(key);
+      const cached=fxCache.get(key);
+      if (existingFxIndexSet.has(key) && (d1==null || (cached?.source==="mt5" && Number(cached.close)===d1))) {
         skippedForPair += 1;
         continue;
       }
 
-      const close = await yahooCloseOn(pair.yahoo_symbol, priceDate);
+      const close = d1 ?? await yahooCloseOn(pair.yahoo_symbol, priceDate);
 
       if(close!=null) fxIndexRowsToInsert.push({
         pair_code: pair.pair_code,
         price_date: priceDate,
         close,
-        source: "yahoo",
+        source: d1!=null?"mt5":"yahoo",
         updated_at: new Date().toISOString(),
       });
 
@@ -532,123 +568,3 @@ export async function syncCotMarketPrices(
     cutoff,
   };
 }
-
-type Series = {meta?:{exchangeTimezoneName?:string},timestamp?:number[],
-  indicators?:{quote?:{close?:(number|null)[]}[]}};
-const day=86400000;
-const iso=(time:number)=>new Date(time).toISOString().slice(0,10);
-
-export function sessions(series:Series,start:string,end:string){
-  const tz=series.meta?.exchangeTimezoneName;
-  if(!tz) throw Error("No exchange time zone");
-  const calendar=new Intl.DateTimeFormat("sv-SE",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit"});
-  const prices=new Map<string,number>();
-  const closes=series.indicators?.quote?.[0]?.close;
-  series.timestamp?.forEach((ts,i)=>{
-    const close=closes?.[i];
-    if(!Number.isFinite(ts)||close==null||!Number.isFinite(close)||close===0)return;
-    const date=calendar.format(ts*1000);
-    if(date>=start && date<end)prices.set(date,close);
-  });
-  return prices;
-}
-
-async function download(symbol:string,start:string,end:string,split=true):Promise<Map<string,number>>{
-  const params=new URLSearchParams({interval:"1d",period1:String((Date.parse(start)-day)/1000),
-    period2:String(Date.parse(end)/1000)});
-  const errors:string[]=[];
-  const long=Date.parse(end)-Date.parse(start)>366*day;
-  const urls=["query1","query2"].map(host=>[host,params.toString()]);
-  if(split)urls.push(["query1","interval=1d&range="+(long?"5y":"3mo")]);
-  for(const [host,query] of urls){
-    try {
-      const response=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+query,
-        {cache:"no-store",signal:AbortSignal.timeout(8000),headers:{"User-Agent":"Mozilla/5.0"}});
-      if(!response.ok){errors.push("HTTP "+response.status);continue;}
-      const series=(await response.json()).chart?.result?.[0];
-      if(series){
-        if(symbol==="CC=F" && !series.meta?.exchangeTimezoneName)
-          series.meta={exchangeTimezoneName:"America/New_York"};
-        const values=sessions(series,start,end);
-        if(values.size)return values;
-      }
-      errors.push("empty");
-    } catch(e) { errors.push(e instanceof Error?e.name:"network"); }
-  }
-  // Some contracts reject long chart queries. Require every slice to succeed.
-  if(long && split){
-    const result=new Map<string,number>();
-    for(let cursor=Date.parse(start);cursor<Date.parse(end);cursor+=365*day){
-      const stop=Math.min(cursor+365*day,Date.parse(end));
-      if(Date.parse(end)-stop<14*day){
-        const part=await download(symbol,iso(cursor),end,false);
-        part.forEach((v,k)=>result.set(k,v));
-        break;
-      }
-      const part=await download(symbol,iso(cursor),iso(stop),false);
-      part.forEach((v,k)=>result.set(k,v));
-    }
-    return result;
-  }
-  throw Error("No daily data "+start+" "+errors.join(","));
-}
-
-type Target={symbol:string,code:string,fx:boolean,invert:boolean,multiplier:number};
-export async function collectDaily(history:boolean){
-  const db=getSupabaseAdmin();
-  const today=iso(Date.now());
-  const boundary=new Date(today);
-  if(history)boundary.setUTCFullYear(boundary.getUTCFullYear()-5);
-  else boundary.setUTCDate(boundary.getUTCDate()-35);
-  const start=iso(boundary.getTime());
-  const [markets,pairs]=await Promise.all([
-    db.from("cot_market_price_map").select("market_code,symbol,invert_price,price_multiplier").eq("is_active",true),
-    db.from("cot_fx_index_pair_map").select("pair_code,yahoo_symbol").eq("is_active",true)
-  ]);
-  if(!markets.data?.length||!pairs.data?.length)throw Error("Missing price mappings");
-  const targets:Target[]=[
-    ...markets.data.map(m=>({symbol:m.symbol,code:m.market_code,fx:false,invert:m.invert_price,multiplier:Number(m.price_multiplier??1)})),
-    ...pairs.data.map(p=>({symbol:p.yahoo_symbol,code:p.pair_code,fx:true,invert:false,multiplier:1}))
-  ];
-  const queue=Array.from(new Set(targets.map(t=>t.symbol)));
-  const failed:string[]=[], sparse:string[]=[];
-  let marketPricesInserted=0,fxHelperPricesInserted=0,observations=0;
-  async function worker(){
-    while(queue.length){
-      const symbol=queue.shift()!;
-      try{
-        const values=await download(symbol,start,today);
-        if(values.size<(history?1100:15))sparse.push(symbol);
-        for(const t of targets.filter(t=>t.symbol===symbol)){
-          const table=t.fx?"cot_fx_index_prices_daily":"cot_market_prices_daily";
-          const key=t.fx?"pair_code":"market_code";
-          const rows=Array.from(values,([price_date,raw])=>({
-            [key]:t.code,price_date,close:(t.invert?1/raw:raw)*t.multiplier,source:"yahoo",updated_at:new Date().toISOString()
-          }));
-          observations+=rows.length;
-          for(let i=0;i<rows.length;i+=400){
-            const {error,count}=await db.from(table).upsert(rows.slice(i,i+400),
-              {onConflict:key+",price_date",ignoreDuplicates:true,count:"exact"});
-            if(error)throw Error("Save failed "+error.code);
-            if(t.fx)fxHelperPricesInserted+=count??0;
-            else marketPricesInserted+=count??0;
-          }
-          // An old null placeholder occupies the same unique key as a genuine close.
-          const missing=await db.from(table).select("price_date").eq(key,t.code).is("close",null)
-            .gte("price_date",start).lt("price_date",today);
-          if(missing.error)throw Error("Read failed "+missing.error.code);
-          for(const item of missing.data){
-            const row=rows.find(r=>r.price_date===item.price_date);
-            if(!row)continue;
-            const patch=await db.from(table).update({close:row.close,source:row.source,updated_at:row.updated_at})
-              .eq(key,t.code).eq("price_date",row.price_date).is("close",null);
-            if(patch.error)throw Error("Repair failed "+patch.error.code);
-          }
-        }
-      }catch(e){failed.push(symbol+" "+(e instanceof Error?e.message:"failed"));}
-    }
-  }
-  await Promise.all(Array.from({length:4},worker));
-  return {ok:failed.length===0,cutoff:start,endExclusive:today,targets:targets.length,observations,marketPricesInserted,fxHelperPricesInserted,failed,sparse};
-}
-
