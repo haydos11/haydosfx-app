@@ -4,14 +4,20 @@ type Series={code:string;kind:string;symbol:string;bars:Bar[]};
 const minute=60000, hour=60*minute;
 const iso=(ms:number)=>new Date(ms).toISOString();
 function at(bars:Bar[],target:number,tolerance=10*minute){
-  const bar=bars.findLast(b=>b.ms<=target);
+  let lo=0, hi=bars.length;
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2);
+    if(bars[mid].ms<=target) lo=mid+1;
+    else hi=mid;
+  }
+  const bar=bars[lo-1];
   return bar && target-bar.ms<=tolerance?bar:undefined;
 }
 function pct(end?:Bar,start?:Bar){
   return start&&end&&end.ms>start.ms&&start.price>0?(end.price/start.price-1)*100:null;
 }
 export function lab(series:Series[],now:number){
-  const anchor=Math.max(0,...series.map(s=>s.bars.findLast(b=>b.ms<=now)?.ms??0));
+  const anchor=Math.max(0,...series.map(s=>at(s.bars,now,96*hour)?.ms??0));
   if(now-anchor>96*hour||!anchor) return {ok:false,error:"No recent market window. Check the price feeds."};
   function sample(t:number){
     const moves:Record<string,number|null>={};

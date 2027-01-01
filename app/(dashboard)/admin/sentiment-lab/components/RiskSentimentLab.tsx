@@ -540,8 +540,14 @@ export default function RiskSentimentLab() {
       {loading ? (
         <div className="py-8 text-sm text-slate-400">Loading risk sentiment…</div>
       ) : !data?.ok || !data?.snapshot ? (
-        <div className="py-8 text-sm text-red-400">
+        <div className="py-8 text-sm text-amber-300">
           {data?.error ?? "No sentiment data yet"}
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            {data?.prices?.map(row=><div key={row.asset_code} className="rounded-xl border border-white/10 p-3 text-slate-300">
+              <strong>{row.asset_code}</strong> · {fmtPrice(row.price)} · 1H {fmtPct(row.hour_change_pct)}
+              <div className="text-xs text-slate-400">{row.ts.slice(0,16).replace("T"," ")} UTC</div>
+            </div>)}
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
@@ -558,7 +564,7 @@ export default function RiskSentimentLab() {
                   </span>
 
                   <span className="text-[11px] text-slate-400">
-                    Updated {new Date(data.snapshot.ts).toLocaleString()}
+                    {nowMs-Date.parse(data.snapshot.ts)>2700000?"Historical window":"As of"} · {new Date(data.snapshot.ts).toLocaleString()}
                   </span>
 
                   <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-slate-300">

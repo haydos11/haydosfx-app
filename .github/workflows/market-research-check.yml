@@ -18,3 +18,17 @@ jobs:
       - run: node --test tests/market-research.mjs
       - run: npm ci --ignore-scripts --no-audit --no-fund --legacy-peer-deps
       - run: node_modules/.bin/tsc --noEmit --pretty false
+      - name: Check public market data coverage
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from "node:fs";
+          import {stripTypeScriptTypes} from "node:module";
+          const src = readFileSync("lib/market-research/feeds.ts","utf8")
+            .replace(/^import .*$/gm,"")
+            .replace("export const assets", "const unstable_cache=(fn)=>fn; export const assets");
+          const {assets,loadBars}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(src)).toString("base64"));
+          for(const daily of [true,false]){
+            const rows=await loadBars(daily,assets.filter(a=>a[2]!=="MT5"));
+            for(const {code,bars} of rows) console.log("FEED",daily?"daily":"5m",code,bars.length,bars.at(-1)?.date);
+          }
+          NODE
