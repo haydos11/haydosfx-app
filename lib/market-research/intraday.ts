@@ -40,7 +40,7 @@ export function lab(series:Series[],now:number){
       return [];
     }
     if(moves[code]==null) feedIssues.push(code+" · no comparable hour");
-    const change=(h:number)=>pct(end,at(bars,end.ms-h*hour,5*minute));
+    const change=(h:number)=>(end.interval??5)>h*60?null:pct(end,at(bars,end.ms-h*hour,5*minute));
     const session=(h:number,stop:number)=>{
       const start=day+h*hour;
       const until=Math.min(end.ms,day+stop*hour);
@@ -49,7 +49,7 @@ export function lab(series:Series[],now:number){
       return first&&first.ms-start<=10*minute?pct(at(bars,until),first):null;
     };
     const sessions={asia:session(0,8),london:session(8,13),newyork:session(13,24)};
-    return [{ts:iso(end.ms),asset_code:code,asset_name:code,asset_class:kind,price:end.price,source:symbol,
+    return [{ts:iso(end.ms),asset_code:code,asset_name:code,asset_class:kind,price:end.price,source:symbol,interval:end.interval??5,
       hour_change_pct:moves[code],prev_15m_change_pct:change(.25),rolling_2h_change_pct:change(2),
       rolling_4h_change_pct:change(4),previous_day_same_time_change_pct:change(24),
       daily_change_pct:session(0,24),asia_change_pct:sessions.asia,london_change_pct:sessions.london,

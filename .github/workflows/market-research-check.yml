@@ -15,17 +15,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Diagnose missing public futures bars
+      - run: node --test tests/market-research.mjs
+      - name: Check public feed coverage
         run: |
           node --input-type=module <<'NODE'
-          for(const symbol of ["HG=F","CL=F"]){
-            for(const params of ["range=5d&interval=5m","range=5d&interval=15m","range=1mo&interval=30m","range=5d&interval=60m","range=5d&interval=5m&includePrePost=true","period1="+(Math.floor(Date.now()/1000)-432000)+"&period2="+Math.floor(Date.now()/1000)+"&interval=5m"]){
-              try{
-                const res=await fetch("https://query1.finance.yahoo.com/v8/finance/chart/"+symbol+"?"+params,{headers:{"User-Agent":"Mozilla/5.0"},signal:AbortSignal.timeout(4500)});
-                const data=await res.json();
-                const chart=data.chart.result?.[0];
-                console.log("FEED",symbol,params,res.status,chart?.timestamp?.length,chart?.indicators?.quote?.[0]?.close?.filter(Boolean).length,chart?.meta.exchangeTimezoneName,data.chart.error?.description);
-              }catch(e){console.log("FEED",symbol,params,e.message?.slice(0,80))}
-            }
+          import {readFileSync} from "node:fs";
+          import {stripTypeScriptTypes} from "node:module";
+          const src = readFileSync("lib/market-research/feeds.ts","utf8")
+            .replace(/^import .*$/gm,"")
+            .replace("export const assets", "const unstable_cache=(fn)=>fn; export const assets");
+          const {assets,loadBars}=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(src)).toString("base64"));
+          for(const daily of [true,false]){
+            const rows=await loadBars(daily,assets.filter(a=>a[2]!=="MT5"));
+            for(const {code,bars} of rows) console.log("FEED",daily?"daily":bars.at(-1)?.interval,code,bars.length,bars.at(-1)?.date);
+            if(rows.some(r=>r.bars.length<2))process.exitCode=1;
           }
           NODE
