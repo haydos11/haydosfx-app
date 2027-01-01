@@ -20,10 +20,12 @@ jobs:
           node --input-type=module <<'NODE'
           const jobs=[];
           function probe(k,url,read){jobs.push(async()=>{try{let r=await fetch(url,{signal:AbortSignal.timeout(12000)});let t=await r.text();let v;try{v=read(JSON.parse(t))}catch{v=t.slice(0,140)}console.log("CHECK",k,r.status,JSON.stringify(v)?.slice(0,600))}catch(e){console.log("CHECK",k,e.message)}})}
-          for(let id of ['d7g7/mm23','d7g4/mm23','d7bt/mm23','d7g6/mm23','ecy2/mgdp','l55o/mgdp','mgsx/lms','kai9/lms','j5ek/drsi','ikbj/ukea'])probe(id,'https://api.ons.gov.uk/timeseries/'+id+'/data',v=>[v.description?.title,v.months?.at(-1)])
-          for(let id of ['prc_hicp_minr','prc_hicp_manr','sts_trtu_m','sts_inpr_m','namq_10_gdp','une_rt_m'])probe(id,'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/'+id+'?geo=EA21&lastTimePeriod=1',v=>[v.id,v.size,...(v.id||[]).map(key=>Object.keys(v.dimension[key].category.index).filter(i=>key!='coicop'||i.startsWith('TOT')||i.length<4).slice(0,15))])
-          for(let id of [41690973,2062815,2062816,2062810,65201210,22614157])probe(id,'https://www150.statcan.gc.ca/t1/wds/rest/getSeriesInfoFromVector/'+id,v=>[v.object?.SeriesTitleEn,v.object?.seriesTitleEn,v.object?.productId,v.object?.vectorId,Object.keys(v.object||{}).slice(0,8)])
-          probe('boc','https://www.bankofcanada.ca/valet/observations/V39079/json?recent=2',v=>v.seriesDetail)
-          probe('boe','https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=01/Jan/2015&Dateto=now&SeriesCodes=IUDBEDR&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N',v=>v)
+          const paths={mm23:"economy/inflationandpriceindices",lms:"employmentandlabourmarket/peoplenotinwork/unemployment",mgdp:"economy/grossdomesticproductgdp",drsi:"businessindustryandtrade/retailindustry",earn:"employmentandlabourmarket/peopleinwork/earningsandworkinghours",mret:"economy/nationalaccounts/balanceofpayments"};
+          for(let key of ['d7g7/mm23','dkc6/mm23','dko8/mm23','l55o/mgdp','ecy2/mgdp','mgsx/lms','kai9/earn','j5ek/drsi','j5eo/drsi','ikbj/mret']){let [id,ds]=key.split('/');let path=paths[ds]+'/timeseries/'+id+'/'+(ds==='earn'?'lms':ds);probe(id,'https://www.ons.gov.uk/'+path+'/data',v=>[v.description.title,v.months.at(-1).date,v.months.at(-1).value]);probe('csv'+id,'https://www.ons.gov.uk/generator?format=csv&uri=/'+path,v=>v)}
+          let base='https://www150.statcan.gc.ca/t1/wds/rest/';
+          const ids=[41690973,2062815,2062816,2062810,2062809,65201210,22614157,62305752,62305783,39079,41690914,41690983,41690919,41690920];
+          for(let method of ['getSeriesInfoFromVector','getDataFromVectorsAndLatestNPeriods'])jobs.push(async()=>{let r=await fetch(base+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ids.map(vectorId=>({vectorId,latestN:2})))});let a=await r.json();for(let x of a)console.log('CHECK',method.slice(3,7),x.object?.vectorId,x.object?.SeriesTitleEn??x.object?.seriesTitleEn??JSON.stringify(x.object?.vectorDataPoint?.at(-1)??x.object)?.slice(0,90))})
+          probe('hicp','https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?geo=EA21&lastTimePeriod=1&unit=RCH_A',v=>Object.entries(v.dimension.coicop18.category.label).filter(([k,x])=>x.toLowerCase().includes('excluding energy')))
+          probe('ecb','https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.MRR_FR.LEV?format=csvdata&startPeriod=2016-01-01',v=>v)
           while(jobs.length)await Promise.all(jobs.splice(0,5).map(f=>f()));
           NODE
