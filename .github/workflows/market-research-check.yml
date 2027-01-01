@@ -20,11 +20,9 @@ jobs:
           node --input-type=module <<'NODE'
           const jobs=[];
           function probe(k,url,read){jobs.push(async()=>{try{let r=await fetch(url,{signal:AbortSignal.timeout(12000)});let t=await r.text();let v;try{v=read(JSON.parse(t))}catch{v=t.slice(0,140)}console.log("CHECK",k,r.status,JSON.stringify(v)?.slice(0,600))}catch(e){console.log("CHECK",k,e.message)}})}
-          let base='https://www150.statcan.gc.ca/t1/wds/rest/';
-          const ids=[41690973,41690914,2062811,2062812,2062813,65201210,52367097,52367098,41693271,41693242,41693273,41693274,41693272,7932431,21571319];
-          for(let method of ['getSeriesInfoFromVector','getDataFromVectorsAndLatestNPeriods'])jobs.push(async()=>{let r=await fetch(base+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ids.map(vectorId=>(method==="getSeriesInfoFromVector"?{vectorId}:{vectorId,latestN:2})))});let a=await r.json();if(!Array.isArray(a))return console.log("CHECK",method,r.status,JSON.stringify(a).slice(0,250));for(let x of a)console.log('CHECK',method.slice(3,7),x.object?.vectorId,x.object?.productId,x.object?.SeriesTitleEn??x.object?.seriesTitleEn??JSON.stringify(x.object?.vectorDataPoint?.at(-1)??x.object)?.slice(0,90))})
-          for(let id of ['j5ek','j5ea','j5et','j5ej','j5ep','j5el','j5em'])probe(id,'https://www.ons.gov.uk/businessindustryandtrade/retailindustry/timeseries/'+id+'/drsi/data',v=>v.description.title)
-          for(let id of ['V41690973','V41693271','V41693242','CPI_TRIM','CPI_MEDIAN','CPIX'])probe(id,'https://www.bankofcanada.ca/valet/observations/'+id+'/json?recent=1',v=>v.seriesDetail?.[id]?.label)
-          for(let id of ['prc_hicp_minr?unit=RCH_A&coicop18=TOTAL','namq_10_gdp?unit=CLV_PCH_PRE&s_adj=SCA&na_item=B1GQ','ext_lt_intertrd?indic_et=BAL_RT&sitc06=TOTAL'])probe(id,'https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/'+id+'&geo=EA21&sinceTimePeriod=2015',v=>[v.size,Object.keys(v.value??{}).length])
+          for(const id of ["V41693242","CPI_MEDIAN","CPI_TRIM","CPI_COMMON","V39079"])probe(id,"https://www.bankofcanada.ca/valet/observations/"+id+"/json?recent=2",v=>[v.seriesDetail[id],v.observations])
+          for(const id of ["ext_st_ea_sitc","ext_st_ea19sitc","ext_st_ea20sitc","ext_st_ea21sitc"])probe(id,"https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"+id+"?lastTimePeriod=1",v=>v.id.map(k=>[k,Object.keys(v.dimension[k].category.index).slice(0,9)]))
+          for(const id of [20100056,12100011,34100143])jobs.push(async()=>{
+          const r=await fetch("https://www150.statcan.gc.ca/t1/wds/rest/getCubeMetadata",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify([{productId:id}])});const o=(await r.json())[0]?.object;console.log("CHECK",id,o?.cubeTitleEn,o?.dimension?.map(d=>d.member?.slice(0,4).map(m=>m.memberId+" "+m.memberNameEn)).flat().join("|")?.slice(0,450))})
           while(jobs.length)await Promise.all(jobs.splice(0,5).map(f=>f()));
           NODE
