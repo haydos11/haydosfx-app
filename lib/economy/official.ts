@@ -1,0 +1,155 @@
+// Provider dates are observation periods. They are never calendar release timestamps.
+type Point = { date: string; value: number };
+type Frequency = "daily" | "monthly" | "quarterly";
+type Output = {id:string; provider:string; frequency:Frequency; points:Point[]};
+type Job = () => Promise<Output[]>;
+const today=()=>new Date().toISOString().slice(0,10);
+const month=(s:string)=>s.slice(0,7)+"-01";
+
+async function request(url:string, body?:unknown){
+  const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(14000),
+    ...(body ? {method:"POST",body:JSON.stringify(body),headers:{"Content-Type":"application/json"}} : {})});
+  if(!response.ok) throw new Error("Upstream "+response.status);
+  return response;
+}
+function point(date:string,raw:unknown):Point[]{
+  if((typeof raw!=="string"&&typeof raw!=="number")||String(raw).trim()===""||!Number.isFinite(Number(raw)))return [];
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<"2014-01-01"||date>today()||!Number.isFinite(Date.parse(date)))return [];
+  return [{date,value:Number(raw)}];
+}
+export function change(points:Point[],lag:number,scale?:number){
+  const index=new Map(points.map(p=>[p.date,p.value]));
+  return points.flatMap(({date,value})=>{
+    const prior=new Date(date);
+    prior.setUTCMonth(prior.getUTCMonth()-lag);
+    const base=index.get(prior.toISOString().slice(0,10));
+    if(base==null||(!scale&&base===0))return [];
+    return point(date,scale?Math.round((value-base)*scale):Number(((value/base-1)*100).toFixed(2)));
+  });
+}
+function series(id:string,provider:string,points:Point[],frequency:Frequency="monthly"):Output{
+  const unique=new Map<string,Point>();
+  for(const p of points.sort((a,b)=>a.date.localeCompare(b.date))){
+    unique.set(frequency==="daily"?month(p.date):p.date,p);
+  }
+  return {id,provider,points:[...unique.values()],frequency};
+}
+const onsPaths={
+  mm23:"economy/inflationandpriceindices",
+  mgdp:"economy/grossdomesticproductgdp",
+  lms:"employmentandlabourmarket/peoplenotinwork/unemployment",
+  wages:"employmentandlabourmarket/peopleinwork/earningsandworkinghours",
+  drsi:"businessindustryandtrade/retailindustry",
+  mret:"economy/nationalaccounts/balanceofpayments"
+};
+function ons(dataset:keyof typeof onsPaths,code:string,slug:string,transform?:(p:Point[])=>Point[]):Job{
+  return async()=>{
+    const url="https://www.ons.gov.uk/"+onsPaths[dataset]+"/timeseries/"+code+"/"+(dataset==="wages"?"lms":dataset)+"/data";
+    const data=await (await request(url)).json() as {months:{date:string;value:string}[]};
+    const points=data.months.flatMap(row=>{
+      const [year,m]=row.date.split(" ");
+      const n="JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ").indexOf(m)+1;
+      return n?point(year+"-"+String(n).padStart(2,"0")+"-01",row.value):[];
+    });
+    return [series("uk-"+slug,"ONS · "+code.toUpperCase(),transform?transform(points):points)];
+  };
+}
+function euro(slug:string,query:string,quarterly=false):Job{
+  return async()=>{
+    const url="https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"+query+"&geo=EA21&sinceTimePeriod=2015";
+    const data=await (await request(url)).json() as {size:number[];id:string[];dimension:{time:{category:{index:Record<string,number>}}};value:Record<string,number>};
+    if(data.id.at(-1)!=="time"||data.size.slice(0,-1).some(n=>n!==1))throw new Error("Ambiguous Eurostat series");
+    const points=Object.entries(data.dimension.time.category.index).flatMap(([key,i])=>{
+      const date=quarterly?key.slice(0,4)+"-"+["01","04","07","10"][Number(key.slice(-1))-1]+"-01":month(key);
+      return point(date,data.value[i]);
+    });
+    return [series("eu-"+slug,"Eurostat · EA21",points,quarterly?"quarterly":"monthly")];
+  };
+}
+function rate(slug:string,provider:string,url:string,ecb=false):Job{
+  return async()=>{
+    const rows=(await (await request(url)).text()).replaceAll('"','').trim().split(/\r?\n/);
+    const header=rows.shift()!.split(",");
+    const points=rows.flatMap(line=>{
+      const cells=line.split(",");
+      if(ecb)return point(cells[header.indexOf("TIME_PERIOD")],cells[header.indexOf("OBS_VALUE")]);
+      const ms=Date.parse(cells[0]+" UTC");
+      return Number.isFinite(ms)?point(new Date(ms).toISOString().slice(0,10),cells[1]):[];
+    });
+    return [series(slug,provider,points,"daily")];
+  };
+}
+function ecb(slug:string,id:string){
+  return rate("eu-ecb-"+slug,"ECB · "+id,"https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR."+id+".LEV?format=csvdata&startPeriod=2015-01-01",true);
+}
+type StatRow={object?:{vectorId:number;vectorDataPoint?:{refPer:string;value:number|null}[]}};
+const vectors:Record<number,[string,number?,number?][]> = {
+  41690973:[["cpi-yoy",12],["cpi-mom",1]],
+  65201210:[["gdp-mom",1],["gdp-yoy",12]],
+  2062811:[["employment-change",1,1000]],
+  2062812:[["full-time-employment-change",1,1000]],
+  2062813:[["part-time-employment-change",1,1000]],
+  2062815:[["unemployment-rate"]],
+  2062816:[["participation-rate"]],
+  62305752:[["gdp-qoq",3]]
+};
+async function statcan(){
+  const url="https://www150.statcan.gc.ca/t1/wds/rest/getDataFromVectorsAndLatestNPeriods";
+  const rows=await (await request(url,Object.keys(vectors).map(id=>({vectorId:Number(id),latestN:160})))).json() as StatRow[];
+  return rows.flatMap(row=>{
+    const obj=row.object;
+    if(!obj?.vectorDataPoint||!vectors[obj.vectorId])return [];
+    const values=obj.vectorDataPoint.flatMap(p=>point(month(p.refPer),p.value));
+    return vectors[obj.vectorId].map(([slug,lag,scale])=>series("ca-"+slug,"Statistics Canada · v"+obj.vectorId,
+      lag?change(values,lag,scale):values,slug==="gdp-qoq"?"quarterly":"monthly"));
+  });
+}
+function boc(code:string,slug:string,lag?:number):Job{
+  return async()=>{
+    const url="https://www.bankofcanada.ca/valet/observations/"+code+"/json?start_date=2014-01-01";
+    const {observations}=await (await request(url)).json() as {observations:Array<{d:string}&Record<string,{v:string}>>};
+    const daily=code==="V39079";
+    const values=observations.flatMap(row=>point(daily?row.d:month(row.d),row[code]?.v));
+    return [series("ca-"+slug,"Bank of Canada · "+code,lag?change(values,lag):values,daily?"daily":"monthly")];
+  };
+}
+const jobs:Record<string,Job[]>={
+  uk:[
+    ons("mm23","d7g7","cpi-yoy"),ons("mm23","dko8","core-cpi-yoy"),
+    ons("mgdp","ecyx","gdp-mom"),ons("lms","mgsx","unemployment-rate"),
+    ons("wages","kai9","average-earnings-regular-yoy"),
+    ons("drsi","j5ek","retail-sales-mom",p=>change(p,1)),
+    ons("mret","ikbj","trade-balance",p=>p.map(r=>({...r,value:r.value*1e6}))),
+    rate("uk-boe-rate","Bank of England · IUDBEDR","https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=01/Jan/2015&Dateto=now&SeriesCodes=IUDBEDR&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N")
+  ],
+  eu:[
+    euro("cpi-yoy","prc_hicp_minr?coicop18=TOTAL&unit=RCH_A"),
+    euro("core-cpi-yoy","prc_hicp_minr?coicop18=TOT_X_NRG_FOOD&unit=RCH_A"),
+    euro("gdp-qoq","namq_10_gdp?na_item=B1GQ&s_adj=SCA&unit=CLV_PCH_PRE",true),
+    euro("unemployment-rate","une_rt_m?sex=T&unit=PC_ACT&age=TOTAL&s_adj=SA"),
+    euro("industrial-production-mom","sts_inpr_m?indic_bt=PRD&unit=PCH_PRE&nace_r2=B-D&s_adj=SCA"),
+    euro("retail-sales-mom","sts_trtu_m?indic_bt=VOL_SLS&unit=PCH_PRE&nace_r2=G47&s_adj=SCA"),
+    ecb("rate","MRR_FR"),ecb("deposit-rate","DFR")
+  ],
+  ca:[statcan,boc("V39079","boc-rate"),boc("V41693242","core-cpi-yoy",12),boc("CPI_TRIM","trimmed-cpi-yoy"),boc("CPI_MEDIAN","median-cpi-yoy"),boc("CPI_COMMON","common-cpi-yoy")]
+};
+export async function collect(country:string){
+  const results:Output[]=[];
+  const errors:string[]=[];
+  const queue=[...jobs[country].entries()];
+  async function worker(){
+    while(queue.length){
+      const item=queue.shift();
+      if(!item)return;
+      try{
+        const data=await item[1]();
+        for(const series of data){
+          if(series.points.length<12)errors.push(series.id+" incomplete");
+          else results.push(series);
+        }
+      }catch(e){errors.push(country+"-"+item[0]+" "+(e instanceof Error?e.message.slice(0,75):"failed"));}
+    }
+  }
+  await Promise.all([worker(),worker(),worker()]);
+  return {results,errors};
+}
