@@ -37,6 +37,7 @@ type Snapshot = {
 };
 
 type PriceRow = {
+  interval?: number;
   ts: string;
   asset_code: string;
   asset_name: string;
@@ -311,7 +312,7 @@ function buildLadderRows(
     return {
       code: row.asset_code,
       name: readableAssetName(row.asset_code, row.asset_name),
-      shortClass: shortClass(row.asset_class)+(component?"":row.hour_change_pct==null?" · gap":" · context"),
+      shortClass: shortClass(row.asset_class)+(row.interval===30?" · 30m":"")+(component?"":row.hour_change_pct==null?" · gap":" · context"),
       assetClass: row.asset_class,
       score,
       normalized,

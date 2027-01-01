@@ -9,7 +9,7 @@ export const assets = [
   ["WTI","commodity","CL=F"],["XAUUSD","commodity","MT5"],["AUDJPY","fx","MT5"],
   ["EURCHF","fx","MT5"],["USDJPY","fx","MT5"]
 ];
-export type Bar={ms:number;date:string;price:number};
+export type Bar={ms:number;date:string;price:number;interval?:number};
 type Chart={timestamp?:number[];meta?:{exchangeTimezoneName?:string};indicators?:{quote?:{close?:(number|null)[]}[]}};
 const read=unstable_cache(async(code:string,symbol:string,daily:boolean):Promise<Bar[]>=>{
   if(symbol==="MT5"){
@@ -27,16 +27,22 @@ const read=unstable_cache(async(code:string,symbol:string,daily:boolean):Promise
     }).reverse();
   }
   const query=daily?"range=2y&interval=1d":"range=5d&interval=5m";
-  for(const host of ["query1","query2"]){
+  // Futures sometimes omit five-minute bars. Keep the same contract and
+  // preserve actual timestamps when falling back to a coarser interval.
+  const requests = !daily && symbol.endsWith("=F")
+    ? [query,"range=1mo&interval=30m"] : [query];
+  const deadline=Date.now()+12500;
+  for(const params of requests) for(const host of ["query1","query2"]){
+    if(Date.now()>=deadline) break;
     try{
-      const res=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol)+"?"+query,
-        {cache:"no-store",headers:{"User-Agent":"Mozilla/5.0"},signal:AbortSignal.timeout(4500)});
+      const res=await fetch("https://"+host+".finance.yahoo.com/v8/finance/chart/"+encodeURIComponent(symbol).replace("%3D","=")+"?"+params,
+        {cache:"no-store",headers:{"User-Agent":"Mozilla/5.0"},signal:AbortSignal.timeout(3000)});
       if(!res.ok) continue;
       const chart:Chart=(await res.json()).chart?.result?.[0];
       const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:chart.meta?.exchangeTimezoneName||"UTC"});
       const bars=(chart.timestamp??[]).flatMap((ts,i)=>{
         const price=chart.indicators?.quote?.[0]?.close?.[i];
-        return price!=null && Number.isFinite(price) && price>0?[{ms:ts*1000,date:fmt.format(ts*1000),price}]:[];
+        return price!=null && Number.isFinite(price) && price>0?[{ms:ts*1000,date:fmt.format(ts*1000),price,interval:params.endsWith("30m")?30:5}]:[];
       });
       if(bars.length) return bars;
     }catch{continue;}
