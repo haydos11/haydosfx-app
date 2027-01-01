@@ -247,22 +247,30 @@ function brokerSymbol(symbol:string) {
   const proxies:Record<string,string>={"GC=F":"XAUUSD","NQ=F":"NAS100","YM=F":"US30"};
   return proxies[symbol];
 }
-async function brokerCloses(cutoff:string, dates:Set<string>){
+async function brokerCloses(cutoff:string, dates:Set<string>, symbols:Set<string>){
   const db=getSupabaseAdmin();
   const out=new Map<string,number>();
-  for(let i=0;;i+=500){
-    const {data,error}=await db.from("fx_candles").select("symbol,time,close")
-      .eq("timeframe","D1").eq("source","mt5").gte("time",cutoff+"T00:00:00Z")
-      .lte("time",cutoffRecent(0)+"T00:00:00Z")
-      .order("time").order("symbol").range(i,i+499);
-    if(error)throw Error("Failed to load D1 candles: "+error.message);
-    for(const r of data??[]){
-      const date=isoDate(r.time);
-      const close=Number(r.close);
-      if(dates.has(date)&&Number.isFinite(close)&&close>0)out.set(r.symbol+"__"+date,close);
+  // Match the existing (symbol, timeframe, time) index, even on large MT5 histories.
+  const queue=Array.from(symbols).filter(Boolean);
+  async function readSymbol(){
+    while(queue.length){
+      const symbol=queue.shift()!;
+      for(let i=0;;i+=500){
+        const {data,error}=await db.from("fx_candles").select("symbol,time,close")
+          .eq("symbol",symbol).eq("timeframe","D1").eq("source","mt5")
+          .gte("time",cutoff+"T00:00:00Z").lte("time",cutoffRecent(0)+"T00:00:00Z")
+          .order("time").range(i,i+499);
+        if(error)throw Error("Failed to load D1 candles for "+symbol+": "+error.message);
+        for(const r of data??[]){
+          const date=isoDate(r.time);
+          const close=Number(r.close);
+          if(dates.has(date)&&Number.isFinite(close)&&close>0)out.set(r.symbol+"__"+date,close);
+        }
+        if(!data||data.length<500)break;
+      }
     }
-    if(!data||data.length<500)break;
   }
+  await Promise.all(Array.from({length:3},readSymbol));
   return out;
 }
 
@@ -351,7 +359,7 @@ export async function syncCotMarketPrices(
   const neededFxDates = new Set<string>();
 
   const dates=new Set(dateRows.flatMap(r=>[isoDate(r.report_date),publication(isoDate(r.report_date))]));
-  const broker=await brokerCloses(cutoff,dates);
+  const broker=await brokerCloses(cutoff,dates,new Set([...pairCodes,...mapRows.map(m=>brokerSymbol(m.symbol))]));
   const marketCache=new Map(existingPrices.map(r=>[r.market_code+"__"+isoDate(r.price_date),r] as const));
   const fxCache=new Map(existingFxIndexPrices.map(r=>[r.pair_code+"__"+isoDate(r.price_date),r] as const));
 

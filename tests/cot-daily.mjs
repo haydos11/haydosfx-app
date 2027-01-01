@@ -15,12 +15,14 @@ test('Use MT5 for exact report dates, replace fallback when D1 arrives, preserve
    cot_fx_index_prices_daily:[],
    fx_candles:[{symbol:'USDJPY',time:report,close:150},{symbol:'USDJPY',time:'2026-12-29',close:153}]
  };
- const db={from(table){return {data:tables[table],select(){return this},eq(){return this},order(){return this},gte(){return this},lte(){return this},in(){return this},not(){return this},range(){return this},
+ let indexed=false;
+ const db={from(table){return {data:tables[table],select(){return this},eq(k,v){if(table==='fx_candles'&&k==='symbol'&&v==='USDJPY')indexed=true;return this},order(){return this},gte(){return this},lte(){return this},in(){return this},not(){return this},range(){return this},
  upsert(rows){assert.equal(new Set(rows.map(r=>r.price_date)).size,rows.length);
  for(const row of rows){const at=this.data.findIndex(r=>r.price_date===row.price_date);if(at<0)this.data.push(row);else this.data[at]=row}return {}}}}};
  const yahoo=[];
  const sync=Function('getSupabaseAdmin','publication','yahooCloseOn','inv','Date','console',src+';return syncCotMarketPrices')(()=>db,publication,(_,date)=>{yahoo.push(date);return 155},v=>1/v,class extends Date{constructor(){super('2026-12-31T10:00:00Z')}},{log(){}});
  await sync();
+ assert.ok(indexed);
  assert.deepEqual(yahoo,[release,release]);
  assert.equal(tables.cot_market_prices_daily[0].close,1/150);
  assert.equal(tables.cot_fx_index_prices_daily[0].close,150);
