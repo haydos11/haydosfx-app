@@ -30,6 +30,7 @@ type AnalyzeResponse = {
 };
 
 export type CotAnalysisInput = {
+  contributions?:import("@/lib/cot/weekly-input").Contribution[];
   periods?: import("@/lib/cot/periods").Periods;
   asset: string;
   code: string;
@@ -97,6 +98,7 @@ function fmtPct(v?: number | null): string {
 
 function buildLeanPrompt(input: CotAnalysisInput) {
   const compact = {
+    contributions:input.contributions,
     asset: input.asset,
     code: input.code,
     isFx: input.isFx ?? null,
@@ -144,6 +146,7 @@ function buildLeanPrompt(input: CotAnalysisInput) {
   return [
     "You are a senior macro strategist and futures positioning analyst.",
     "Use only the provided JSON facts.",
+    input.code==="USD"?"This is inferred USD. Position sizes and changes are USD millions. Fields ending in Usd and contributions are dollars. Use periods.report.usd and week.usd. Explain the main contributors, revaluation and breadth. Moves under 0.05% are neutral.":"",
     "Do not invent missing data.",
     "Be concise, analytical, and trader-relevant.",
     "",

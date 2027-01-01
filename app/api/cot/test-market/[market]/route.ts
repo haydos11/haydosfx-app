@@ -1,3 +1,5 @@
+import {basketReaction} from "@/lib/cot/weekly-input";
+import {readSnapshot} from "@/lib/cot/read-snapshot";
 import { comparisons,historyPoint,shift,trailing52,publication } from "@/lib/cot/periods";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -216,6 +218,11 @@ export async function GET(
     }
     const points=all.map(historyPoint);
     const windows=comparisons(points);
+    if(isSyntheticUsd)for(const r of all){
+      const change=windows.get(r.report_date)?.report?.usd;
+      r.reaction_type=basketReaction(change,toNum(r.reaction_move_pct));
+      if(r.reaction_type==="neutral")r.reaction_direction="flat";
+    }
     const rows=all.filter(r=>!startDate || r.report_date>=startDate);
 
     if (!rows.length) {
@@ -270,7 +277,7 @@ export async function GET(
       const netCm = toNum(row.net_commercial) ?? cmL - cmS;
 
       const largeUsdExposure = toNum(row.usd_signed_exposure);
-      const usdPerContract = safeDivide(largeUsdExposure, netNc);
+      const usdPerContract = isSyntheticUsd?1e6:safeDivide(largeUsdExposure, netNc);
 
       const smallUsdExposure =
         usdPerContract != null ? netSm * usdPerContract : null;
@@ -316,11 +323,11 @@ export async function GET(
         const netCm = toNum(row.net_commercial) ?? 0;
 
         const currLargeUsdExposure = toNum(row.usd_signed_exposure);
-        const currUsdPerContract = safeDivide(currLargeUsdExposure, netNc);
+        const currUsdPerContract = isSyntheticUsd?1e6:safeDivide(currLargeUsdExposure, netNc);
 
         const prevNetNc = prevRow ? toNum(prevRow.net_noncommercial) : null;
         const prevLargeUsdExposure = prevRow ? toNum(prevRow.usd_signed_exposure) : null;
-        const prevUsdPerContract = safeDivide(prevLargeUsdExposure, prevNetNc);
+        const prevUsdPerContract = isSyntheticUsd?1e6:safeDivide(prevLargeUsdExposure, prevNetNc);
 
         const smL = toNum(row.long_nonreportable);
         const smS = toNum(row.short_nonreportable);
@@ -481,11 +488,13 @@ export async function GET(
         };
       });
 
+    const basket=isSyntheticUsd?(await readSnapshot()).rows.find(r=>r.code==="USD"&&r.date===rows.at(-1)?.report_date):undefined;
     return NextResponse.json({
+      contributions:basket?.contributions,
       market: {
         key: info.key,
         code: info.code,
-        name: info.name,
+        name: isSyntheticUsd?"US Dollar (Inferred Basket)":info.name,
         dbCode,
         isFx,
         fx_symbol: isSyntheticUsd ? "USD" : isFx ? price_symbol : null,

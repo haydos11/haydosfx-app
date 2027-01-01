@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Info } from "lucide-react";
+import SafeEChart from "@/components/charts/SafeEChart";
 import CotCharts from "@/app/(dashboard)/cot/components/CotCharts";
 import AnalyzeCotButton from "./AnalyzeCotButton";
 
@@ -84,6 +85,7 @@ type RecentRow = {
 };
 
 type MarketApiResponse = {
+  contributions?:import("@/lib/cot/weekly-input").Contribution[];
   trailing:{net:number[];usd:number[];oi:number[]};
   market: {
     key: string;
@@ -311,6 +313,7 @@ function expectedDirectionFromShift(
 }
 
 function deriveShiftAwareReaction(row: RecentRow): "confirmation" | "fade" | null {
+  if(row.reaction_type==="neutral")return null;
   const expected = expectedDirectionFromShift(row.positioning, row.bias);
   const actual = row.price_direction;
 
@@ -320,7 +323,7 @@ function deriveShiftAwareReaction(row: RecentRow): "confirmation" | "fade" | nul
 
 function reactionDisplayLabel(row: RecentRow) {
   const derived = deriveShiftAwareReaction(row);
-  if (!derived) return "—";
+  if (!derived) return row.reaction_type==="neutral"?"Neutral":"—";
   return derived === "confirmation" ? "Confirmation" : "Fade";
 }
 
@@ -721,6 +724,7 @@ export default function TestMarketPageClient({
         : null;
 
     return {
+      contributions:data.contributions,
       asset: data.market.name,
       code: data.market.code,
       group: null,
@@ -1098,9 +1102,11 @@ export default function TestMarketPageClient({
             />
 
             <StatCard
-              label="52w USD range"
-              value={`${fmtUsd(derivedStats.usd52wLow)} → ${fmtUsd(derivedStats.usd52wHigh)}`}
-              subvalue={`Current: ${fmtPctUnsigned(derivedStats.usdRangePct)}`}
+              label={isSyntheticUsd?"52w positioning percentile":"52w USD range"}
+              value={isSyntheticUsd && latest?.large_spec_net_usd!=null && data.trailing.usd.length?
+                fmtPctUnsigned(100*data.trailing.usd.filter(n=>n<=latest.large_spec_net_usd!).length/data.trailing.usd.length):
+                `${fmtUsd(derivedStats.usd52wLow)} → ${fmtUsd(derivedStats.usd52wHigh)}`}
+              subvalue={isSyntheticUsd?"Share of reports at or below current net exposure":`Current: ${fmtPctUnsigned(derivedStats.usdRangePct)}`}
               help={rangeHelpText("52w USD range")}
             />
 
@@ -1181,6 +1187,28 @@ export default function TestMarketPageClient({
         </>
       ) : null}
 
+      {isSyntheticUsd && <section className="rounded-2xl border border-white/10 bg-white/[.025] p-4">
+        <h2 className="font-semibold text-white">What drove the USD change?</h2>
+        <p className="mt-1 text-xs text-slate-400">Positive values add to inferred USD exposure. Changes include currency revaluation.</p>
+        {data.contributions?.length===7 ? <div className="overflow-x-auto">
+          <table className="my-4 w-full text-right text-sm tabular-nums whitespace-nowrap">
+            <thead className="text-xs text-slate-400"><tr><th className="text-left">Currency</th><th>Net USD</th><th>Since {latest?.periods?.report?.from}</th><th>7 days</th></tr></thead>
+            <tbody>{data.contributions.map(c=><tr key={c.code} className="border-t border-white/10">
+              <td className="py-2 text-left font-medium">{c.code}</td>
+              {[c.net,c.prior,c.week].map((v,i)=><td key={i} className={"pl-4 "+deltaToneClass(v)}>{v!=null&&v>0?"+":""}{fmtUsd(v)}</td>)}
+            </tr>)}</tbody>
+          </table></div>:<p className="py-3 text-slate-400">Waiting for all seven currencies.</p>}
+        <h2 className="mt-3 font-semibold text-white">USD positioning and price</h2>
+        <p className="mt-1 text-xs text-slate-400">Report dates · net exposure in $bn and USD index points. From 10 April 2026 the index uses seven equally weighted MT5 pairs. Moves below 0.05% are neutral.</p>
+        <SafeEChart height={310} notMerge key={"usd-"+range} option={{
+          backgroundColor:"transparent",tooltip:{trigger:"axis"},grid:{left:55,right:52,bottom:40,top:48},
+          legend:{textStyle:{color:"#cbd5e1"}},xAxis:{type:"category",data:data.dates,axisLabel:{color:"#94a3b8"}},
+          yAxis:[{type:"value",axisLabel:{color:"#c4b5fd"}},{type:"value",scale:true,axisLabel:{color:"#5eead4"},splitLine:{show:false}}],
+          series:[{name:"Net USD ($bn)",type:"bar",color:"#a78bfa",data:data.large_usd?.map(n=>n==null?null:Number((n/1e9).toFixed(3)))},
+            {name:"USD index",type:"line",color:"#5eead4",showSymbol:false,yAxisIndex:1,data:data.report_price?.map(n=>n==null?null:Number(n.toFixed(3)))}]
+        }} />
+        <p className="text-xs text-slate-400">The positioning charts below use USD millions for basket positions and contracts for aggregate open interest.</p>
+      </section>}
       <CotCharts series={series} />
 
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0b]">

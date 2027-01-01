@@ -263,7 +263,21 @@ function crossWatchlist(rows:{code:string;periods?:Periods}[],date:string) {
     "Watchlist only. Separate currencies can still move together. Check total exposure and your trading plan."].join("\n");
 }
 
+function usdSection(row?:import("./weekly-input").TestSnapshotRow){
+  if(!row)return "**Inferred USD** · Waiting for a complete seven-currency basket.\n\n";
+  const money=(n?:number|null)=>n==null?"n/a":(n>0?"+":n<0?"−":"")+"$"+(Math.abs(n)/1e9).toFixed(2)+"bn";
+  const legs=row.contributions?.filter(c=>c.prior!=null)??[];
+  const delta=row.periods?.report?.usd;
+  const breadth=legs.filter(c=>Math.sign(c.prior!)===Math.sign(delta??0)).length;
+  const move=row.movePct;
+  return ["**Inferred USD · "+(row.sentiment??"unavailable")+"**",
+    "Net "+money(row.usdDirectional)+" · prior "+money(delta)+" · 7d "+money(row.periods?.week?.usd),
+    move==null?"Reaction unavailable":"MT5 index "+(move>0?"+":"")+move.toFixed(2)+"% · "+(row.reaction??"unavailable"),
+    legs.length===7 && delta ? breadth+"/7 moved with the shift · largest changes "+legs.slice(0,2).map(l=>l.code+" "+money(l.prior)).join(", "):"",
+    "",""].join("\n");
+}
 export async function generateDigest({
+  basket: suppliedBasket,
   weeklyCodes,
   periodRows,
   analysisDate,
@@ -272,6 +286,7 @@ export async function generateDigest({
   analysisDate?: string;
   force?: boolean;
   weeklyCodes?: string[];
+  basket?:import("./weekly-input").TestSnapshotRow;
   periodRows?: {code:string;periods?:Periods}[];
 }) {
   const dateToUse = analysisDate ?? (await getLatestAnalysisDate());
@@ -279,7 +294,8 @@ export async function generateDigest({
     throw new Error("No completed cached analyses found yet.");
   }
 
-  const rows = await getCompletedAnalysesForDate(dateToUse);
+  const completed=await getCompletedAnalysesForDate(dateToUse);
+  const rows=weeklyCodes?completed.filter(r=>weeklyCodes.includes(r.asset_code)):completed;
   if (weeklyCodes && (rows.length !== weeklyCodes.length ||
       !weeklyCodes.every(code => rows.some(r => r.asset_code === code &&
         r.source === "cot_weekly_cron" && r.result_text?.trim())))) {
@@ -289,12 +305,14 @@ export async function generateDigest({
     throw new Error(`No completed cached analyses found for ${dateToUse}.`);
   }
 
-  const periodSource = periodRows ?? (await readSnapshot()).rows.filter(r=>
+  const live=periodRows?[]:(await readSnapshot()).rows;
+  const basket=suppliedBasket??live.find(r=>r.code==="USD"&&r.date===dateToUse);
+  const periodSource = periodRows ?? live.filter(r=>r.code!=="USD"&&
     r.date===dateToUse && rows.some(a=>a.asset_code===r.code));
   const windows = periodSource.map(r=>({code:r.code,periods:r.periods})).sort((a,b)=>a.code.localeCompare(b.code));
   const inputHash = sha1(
     stableStringify({
-      analysisDate: dateToUse, windows, crossSelection: 1,
+      analysisDate: dateToUse, windows, basket:basket??null, crossSelection: 1,
       promptVersion: ANALYSIS_PROMPT_VERSION,
       digestVersion: DIGEST_VERSION,
       rows: rows.map((row) => ({
@@ -350,6 +368,7 @@ export async function generateDigest({
     `Prompt version: ${ANALYSIS_PROMPT_VERSION}`,
     "",
     "Dated changes (authoritative where available):", JSON.stringify(windows??[]),
+    "Inferred USD, authoritative. Use usdDirectional and period usd fields in dollars. Describe breadth. Respect neutral moves below 0.05%. Never count USD as an eighth independent report.",JSON.stringify(basket??null),
     "Cached analyses JSON:",
     "```json",
     JSON.stringify(compactRows, null, 2),
@@ -382,7 +401,7 @@ export async function generateDigest({
     const commentary = rawText.split(/\r?\n/).filter(line =>
       !/\b(?:EUR|GBP|AUD|NZD|CAD|CHF|JPY|USD)[\/\-]?(?:EUR|GBP|AUD|NZD|CAD|CHF|JPY|USD)\b/i.test(line)
       && !/^###\s+(best )?trade ideas/i.test(line.trim())).join("\n").trim();
-    const fullText = comparison + commentary + "\n\n" + crossWatchlist(windows,dateToUse);
+    const fullText = usdSection(basket) + comparison + commentary + "\n\n" + crossWatchlist(windows,dateToUse);
     const { digestText, tradeIdeasText } = splitDigestSections(fullText);
     const discordText = buildDiscordText(dateToUse, fullText);
 
@@ -395,7 +414,7 @@ export async function generateDigest({
       source_row_count: rows.length,
       input_hash: inputHash,
       source_summary: {
-        windows,
+        windows,basket:basket??null,
         asset_codes: rows.map((r) => r.asset_code),
         row_count: rows.length,
       },

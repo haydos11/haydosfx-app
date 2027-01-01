@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     if (step !== "status" && params.get("date") !== date)
       return NextResponse.json({ok:false,changed:true},{status:409});
     const { rows } = await readSnapshot();
+    const basket=rows.find(r=>r.code==="USD" && r.date===date);
     const fx = rows.filter(row => currencies.includes(row.code));
     if (!readyWeek(fx,date,Date.now()))
       return NextResponse.json({ok:step==="status",date,waiting:true},{status:step==="status"?200:409});
@@ -37,9 +38,9 @@ export async function POST(req: NextRequest) {
     if (step==="status" || done)
       return NextResponse.json({ok:true,date,missing,done,waiting:false});
     if (step==="digest") {
-      if (missing.length || completed.length !== currencies.length)
+      if (missing.length || completed.filter(r=>currencies.includes(r.asset_code)).length !== currencies.length)
         return NextResponse.json({ok:false,missing,review:true},{status:409});
-      const {row} = await generateDigest({analysisDate:date,weeklyCodes:currencies,periodRows:fx});
+      const {row} = await generateDigest({analysisDate:date,weeklyCodes:currencies,periodRows:fx,basket});
       if (row.status !== "completed" || !row.digest_text?.trim() || !row.discord_text?.trim())
         throw new Error("Incomplete draft");
       await postDigestToDiscord({analysisDate:date,reviewedText:row.discord_text});
@@ -69,9 +70,9 @@ export async function POST(req: NextRequest) {
     }
     // Flow scoring is neutral when not all peers have comparable values.
     const scores = buildFxScores(fx);
-    const usd = buildSyntheticUsdScore(scores);
+    const usd = buildSyntheticUsdScore(scores,basket);
     const ranked = rankCurrencyScores(usd ? [...scores,usd] : scores);
-    const input = buildSnapshotAnalysisInput(fx.find(r=>r.code===step)!,fx,"1y",ranked,buildTopPairIdeas(ranked),usd);
+    const input = buildSnapshotAnalysisInput(fx.find(r=>r.code===step)!,basket?[...fx,basket]:fx,"1y",ranked,buildTopPairIdeas(ranked),usd);
     const response = await analyze(new NextRequest("https://internal.invalid/api/news/analyze",{
       method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+secret},
       body:JSON.stringify({click:true,force:false,noStyle:true,asset:input.asset,

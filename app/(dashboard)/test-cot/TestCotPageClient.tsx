@@ -206,11 +206,7 @@ export default function TestCotPageClient() {
     const fxRows = rows.filter((r) => r.group === "FX");
     const scoredFxRows = rows.filter(isScoredFxRow);
 
-    const usdDirectional = scoredFxRows.reduce(
-      (sum, row) => sum + (row.usdDirectional ?? 0),
-      0
-    );
-
+    const usdDirectional = rows.find(r=>r.code==="USD")?.usdDirectional;
     const confirmations = scoredFxRows.filter(
       (r) => deriveShiftAwareReaction(r) === "confirmation"
     ).length;
@@ -229,8 +225,8 @@ export default function TestCotPageClient() {
   const nonUsdScores = useMemo(() => buildFxScores(rows), [rows]);
 
   const syntheticUsd = useMemo(
-    () => buildSyntheticUsdScore(nonUsdScores),
-    [nonUsdScores]
+    () => buildSyntheticUsdScore(nonUsdScores,rows.find(r=>r.code==="USD")),
+    [nonUsdScores,rows]
   );
 
   const allCurrencyScores = useMemo(() => {
@@ -266,13 +262,13 @@ export default function TestCotPageClient() {
 
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
           <div className="text-xs uppercase tracking-wide text-slate-400">
-            FX directional USD basket
+            Inferred USD basket
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-100">
             {fmtUsdDirectional(summary.usdDirectional)}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            Excluding MXN
+            Net exposure across seven currencies
           </div>
         </div>
 
@@ -284,7 +280,7 @@ export default function TestCotPageClient() {
             {summary.confirmations}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            Excluding MXN
+            Net exposure across seven currencies
           </div>
         </div>
 
@@ -296,7 +292,7 @@ export default function TestCotPageClient() {
             {summary.fades}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            Excluding MXN
+            Net exposure across seven currencies
           </div>
         </div>
       </div>
@@ -407,7 +403,7 @@ export default function TestCotPageClient() {
                     key={`${r.market_code}-${r.date}`}
                     className="border-t border-white/5 hover:bg-white/[0.03]"
                   >
-                    <td className="px-4 py-2.5 text-slate-200">{r.code}</td>
+                    <td className="px-4 py-2.5 text-slate-200"><Link href={`/test-cot/${r.key}?range=${range}`} className="hover:underline">{r.code}</Link></td>
 
                     <td className="px-4 py-2.5 text-slate-200">
                       <Link
@@ -447,13 +443,13 @@ export default function TestCotPageClient() {
                     </td>
 
                     <td className="px-4 py-2.5 tabular-nums text-slate-100">
-                      {fmtNum(r.netContracts)}
+                      {r.code==="USD"?fmtUsdDirectional(r.usdDirectional):fmtNum(r.netContracts)}
                     </td>
 
                     <td className="px-4 py-2.5 tabular-nums text-slate-400">
-                      {fmtNum(r.prevNet)}
+                      {r.code==="USD"?fmtUsdDirectional(r.prevUsdDirectional):fmtNum(r.prevNet)}
                     </td>
-                    <td className="px-4 py-2"><PeriodChanges periods={r.periods}/></td>
+                    <td className="px-4 py-2"><PeriodChanges periods={r.periods} usd={r.code==="USD"}/></td>
 
                     <td className="px-4 py-2.5">
                       <span

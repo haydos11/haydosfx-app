@@ -1,6 +1,7 @@
 import type { MarketInfo } from "@/lib/cot/markets";
 
 export type TestSnapshotRow = {
+  contributions?:Contribution[];
   market_code: string;
   key: string;
   code: string;
@@ -59,7 +60,7 @@ type PairIdea = {
   rationale: string;
 };
 
-const EXCLUDED_FX_CODES = new Set(["MXN"]);
+const EXCLUDED_FX_CODES = new Set(["MXN","USD"]);
 
 const STANDARD_FX_PAIRS = new Set([
   "EURUSD",
@@ -150,6 +151,7 @@ export function expectedDirectionFromSentiment(
 }
 
 export function deriveShiftAwareReaction(row: TestSnapshotRow): "confirmation" | "fade" | null {
+  if(row.code==="USD")return row.reaction==="confirmation"||row.reaction==="fade"?row.reaction:null;
   const expected = expectedDirectionFromSentiment(row.sentiment, row.marketBias ?? row.bias);
   const actual = row.priceDirection;
 
@@ -159,7 +161,7 @@ export function deriveShiftAwareReaction(row: TestSnapshotRow): "confirmation" |
 
 export function reactionLabel(row: TestSnapshotRow) {
   const derived = deriveShiftAwareReaction(row);
-  if (!derived) return "—";
+  if (!derived) return row.reaction==="neutral"?"Neutral":"—";
   return derived === "confirmation" ? "Confirmation" : "Fade";
 }
 
@@ -234,50 +236,35 @@ export function buildFxScores(allRows: TestSnapshotRow[]): FxScoreRow[] {
   return scored;
 }
 
-export function buildSyntheticUsdScore(nonUsdScores: FxScoreRow[]): FxScoreRow | null {
-  if (!nonUsdScores.length) return null;
-
-  const avgPositioning =
-    nonUsdScores.reduce((sum, s) => sum + s.positioningScore, 0) / nonUsdScores.length;
-  const avgReaction =
-    nonUsdScores.reduce((sum, s) => sum + s.reactionScore, 0) / nonUsdScores.length;
-  const avgUsdFlow =
-    nonUsdScores.reduce((sum, s) => sum + s.usdFlowScore, 0) / nonUsdScores.length;
-  const avgMove =
-    nonUsdScores.reduce((sum, s) => sum + s.relativeMoveScore, 0) / nonUsdScores.length;
-
-  const positioningScore = -avgPositioning;
-  const reactionScore = -avgReaction;
-  const usdFlowScore = -avgUsdFlow;
-  const relativeMoveScore = -avgMove;
-
-  const totalScore =
-    positioningScore * 0.3 +
-    reactionScore * 0.3 +
-    usdFlowScore * 0.2 +
-    relativeMoveScore * 0.2;
-
-  let sideBias: "long" | "short" | "avoid" = "avoid";
-  if (totalScore >= 1) sideBias = "long";
-  else if (totalScore <= -1) sideBias = "short";
-
-  let reactionType: "confirmation" | "fade" | null = null;
-  if (reactionScore >= 0.75) reactionType = "confirmation";
-  else if (reactionScore <= -0.75) reactionType = "fade";
-
-  return {
-    code: "USD",
-    name: "US Dollar",
-    totalScore,
-    positioningScore,
-    reactionScore,
-    usdFlowScore,
-    relativeMoveScore,
-    rank: 0,
-    sideBias,
-    reactionType,
-    movePct: null,
-  };
+export type Contribution={code:string;net:number;prior:number|null;week:number|null};
+export function contributions(rows:TestSnapshotRow[],date:string,from?:string){
+  const currencies=["AUD","CAD","CHF","EUR","GBP","JPY","NZD"];
+  const legs=currencies.flatMap(code=>rows.filter(r=>r.code===code&&r.date===date));
+  if(legs.length!==7||new Set(legs.map(r=>r.code)).size!==7||legs.some(r=>!Number.isFinite(r.usdDirectional)))return [];
+  return legs.map(r=>{
+    const p=r.periods;
+    return {code:r.code,net:-r.usdDirectional!,
+      prior:p?.report && p.report.from===from && p.report.usd!=null?-p.report.usd:null,
+      week:p?.week?.usd!=null?-p.week.usd:null};
+  }).sort((a,b)=>Math.abs(b.prior??0)-Math.abs(a.prior??0));
+}
+export function basketReaction(change:number|null|undefined,move:number|null|undefined){
+  if(move==null||!Number.isFinite(move)||change==null||!Number.isFinite(change))return null;
+  if(Math.abs(move)<0.05||change===0)return "neutral";
+  return Math.sign(move)===Math.sign(change)?"confirmation":"fade";
+}
+export function buildSyntheticUsdScore(nonUsdScores: FxScoreRow[],row?:TestSnapshotRow): FxScoreRow | null {
+  if(!row || nonUsdScores.length!==7 || row.usdDirectional==null)return null;
+  const reactionType=deriveShiftAwareReaction(row);
+  const move=row.movePct??0;
+  const positioningScore=clamp(((row.longPct??50)-50)/5,-3,3);
+  const reactionScore=Math.sign(move)*(reactionType==="confirmation"?2.5:reactionType==="fade"?1.25:0);
+  const usdFlowScore=clamp((row.periods?.report?.usd??0)/1e9,-3,3);
+  const relativeMoveScore=row.reaction==="neutral"?0:clamp(move/Math.max(.25,...nonUsdScores.map(s=>Math.abs(s.movePct??0)))*3,-3,3);
+  const totalScore=positioningScore*.3+reactionScore*.3+usdFlowScore*.2+relativeMoveScore*.2;
+  return {code:"USD",name:row.name,totalScore,positioningScore,reactionScore,usdFlowScore,
+    relativeMoveScore,rank:0,sideBias:totalScore>=1?"long":totalScore<=-1?"short":"avoid",
+    reactionType,movePct:row.movePct??null};
 }
 
 export function rankCurrencyScores(baseScores: FxScoreRow[]): FxScoreRow[] {
@@ -353,7 +340,8 @@ export function buildSnapshotAnalysisInput(
   topPairIdeas: PairIdea[],
   syntheticUsd: FxScoreRow | null
 ): CotAnalysisInput {
-  const isFx = isScoredFxRow(row);
+  const isFx = isScoredFxRow(row)||row.code==="USD";
+  const usdRow=allRows.find(r=>r.code==="USD"&&r.date===row.date);
   const fxPeers = allRows.filter((r) => isScoredFxRow(r) && r.code !== row.code);
 
   const confirmationCount = fxPeers.filter(
@@ -392,6 +380,7 @@ export function buildSnapshotAnalysisInput(
     : [];
 
   return {
+    basket:usdRow,
     asset: row.name,
     code: row.code,
     group: row.group,
@@ -479,12 +468,13 @@ export function buildSnapshotAnalysisInput(
         }
       : null,
 
-    notes:
+    notes:row.code==="USD"?"Inferred USD basket. Units are USD millions for contract fields, USD for notional fields.":
       "Snapshot-based analysis using currently available fields only: net change, long/short %, net % OI, USD directional exposure, indexed report-to-release reaction, peer ranking, synthetic USD inference, and tradable pair ideas. MXN excluded from FX comparison.",
   };
 }
 
 export type CotAnalysisInput = {
+  basket?:Partial<TestSnapshotRow>;
   periods?: import("@/lib/cot/periods").Periods;
   asset: string;
   code: string;
@@ -602,6 +592,7 @@ export function fmtUsd(v?: number | null): string {
 
 export function buildLeanPrompt(input: CotAnalysisInput) {
   const compact = {
+    basket: input.basket,
     asset: input.asset,
     code: input.code,
     group: input.group ?? null,
@@ -674,7 +665,7 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     "5. For FX, prioritise indexed currency interpretation over raw pair interpretation.",
     "6. Emphasise whether price action confirmed or faded the positioning read, and whether USD directional flow improved or deteriorated.",
     "7. Use peerRanking and crossMarket to compare this currency against peers.",
-    "8. If syntheticUsd is included, use it as inferred broad USD strength/weakness from the inverse FX basket.",
+    "Use basket.usdDirectional and periods.report.usd / week.usd in dollars for inferred USD. Basket net and long/short fields are USD millions, never contract counts. Distinguish net positioning from composite rank. Explain concentration using contributions. Use the supplied reaction and respect neutral or unavailable readings.",
     "9. State clearly whether the currency is better used from the long side, short side, or avoided as middle-of-pack.",
     "10. If pairIdeas are present, mention the most relevant tradable setups using standard pair notation and whether the symbol is a long or short.",
     "",
@@ -694,4 +685,3 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     "- Keep each bullet concrete and fairly short.",
   ].join("\n");
 }
-

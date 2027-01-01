@@ -1,3 +1,4 @@
+import {basketReaction,contributions,type TestSnapshotRow} from "./weekly-input";
 import { comparisons, historyPoint, shift, publication } from "./periods";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MARKETS, type MarketInfo } from "@/lib/cot/markets";
@@ -178,7 +179,7 @@ export async function readSnapshot() {
       .select("market_code,report_date,net_noncommercial,long_noncommercial,short_noncommercial,oi_total,usd_signed_exposure")
       .gte("report_date",shift(end,-35)).lte("report_date",end);
     if(history.error) throw new Error(history.error.message);
-    const rows = snapshot.map((r) => {
+    const rows:TestSnapshotRow[] = snapshot.map((r) => {
       const periods = comparisons((history.data??[]).filter(h=>h.market_code===r.market_code).map(historyPoint)).get(r.report_date);
       const matched = r.report_price_date===r.report_date && r.release_price_date===publication(r.report_date);
       if(!matched) {
@@ -236,5 +237,36 @@ export async function readSnapshot() {
         .sort()
         .at(-1) ?? null;
 
+    const fxDate=rows.find(r=>r.code==="EUR")?.date;
+    if(fxDate && contributions(rows,fxDate).length===7){
+      const result=await supabase.from("cot_usd_basket_history_serving")
+        .select("report_date,release_date,report_price,release_price,reaction_move_pct,position_trend,position_bias,long_noncommercial,short_noncommercial,net_noncommercial,oi_total,usd_signed_exposure")
+        .gte("report_date",shift(fxDate,-35)).lte("report_date",fxDate).order("report_date");
+      if(result.error)throw Error(result.error.message);
+      const history=result.data??[], last=history.at(-1), prev=history.at(-2);
+      if(last?.report_date===fxDate){
+        const periods=comparisons(history.map(historyPoint)).get(fxDate);
+        const prior=periods?.report;
+        const legs=contributions(rows,fxDate,prior?.from);
+        const bias=normalizeBias(last.position_bias);
+        const pct=(l:number,s:number)=>l+s>0?100*l/(l+s):null;
+        const move=last.release_date===publication(fxDate)?toNum(last.reaction_move_pct):null;
+        const reaction=basketReaction(prior?.usd,move);
+        const lp=pct(Number(last.long_noncommercial),Number(last.short_noncommercial));
+        const pl=pct(Number(prev?.long_noncommercial),Number(prev?.short_noncommercial));
+        const basket:TestSnapshotRow={
+          code:"USD",key:"usd",market_code:"USD",name:"US Dollar (Inferred Basket)",group:"FX",category:"FX",
+          date:fxDate,marketBias:bias,bias,sentiment:positioningSentiment(last.position_trend,bias,prior?.usd??null),
+          longPct:lp,shortPct:lp==null?null:100-lp,prevLongPct:pl,prevShortPct:pl==null?null:100-pl,
+          netContracts:toNum(last.net_noncommercial),prevNet:toNum(prev?.net_noncommercial),netPctOi:null,
+          periods,reportChange:prior?.net??null,weeklyChange:periods?.week?.net??null,changePct:prior?.netPct??null,
+          usdDirectional:toNum(last.usd_signed_exposure),prevUsdDirectional:toNum(prev?.usd_signed_exposure),
+          reportPrice:toNum(last.report_price),releasePrice:move==null?null:toNum(last.release_price),
+          movePct:move,priceDirection:move==null?null:Math.abs(move)<.05?"flat":move>0?"up":"down",
+          reaction,contributions:legs
+        };
+        rows.unshift(basket);
+      }
+    }
     return {rows,latestDate};
 }

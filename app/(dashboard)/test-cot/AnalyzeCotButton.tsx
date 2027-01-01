@@ -303,9 +303,9 @@ export default function AnalyzeCotButton({
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
-            <MetricCard label="Latest Net" value={fmtNum(input.latestNet)} />
-            <MetricCard label={`Prior · ${input.periods?.report?.days??"—"}d`} value={fmtNum(input.periods?.report?.net)} />
-            <MetricCard label="Exact 7d Δ" value={fmtNum(input.weeklyChange)} />
+            <MetricCard label="Latest Net" value={input.code==="USD"?fmtUsd(input.latestLargeUsd):fmtNum(input.latestNet)} />
+            <MetricCard label={`Prior · ${input.periods?.report?.days??"—"}d`} value={input.code==="USD"?fmtUsd(input.periods?.report?.usd):fmtNum(input.periods?.report?.net)} />
+            <MetricCard label="Exact 7d Δ" value={input.code==="USD"?fmtUsd(input.periods?.week?.usd):fmtNum(input.weeklyChange)} />
             <MetricCard label="Long %" value={fmtPct(input.longPct)} />
             <MetricCard label="Short %" value={fmtPct(input.shortPct)} />
             <MetricCard label="Net % OI" value={fmtPct(input.netPctOi)} />

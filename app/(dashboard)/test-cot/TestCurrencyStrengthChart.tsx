@@ -119,7 +119,7 @@ export default function TestCurrencyStrengthChart({
       type: "line",
       showSymbol: false,
       smooth: true,
-      connectNulls: true,
+      connectNulls: false,
       lineStyle: { width: 2 },
       emphasis: { focus: "series" },
       data: points.map((p) => p.values[label] ?? null),
@@ -128,17 +128,17 @@ export default function TestCurrencyStrengthChart({
     if (showUSD) {
       const usdData = points.map((p) => {
         let sum = 0;
-        let hasAny = false;
+        let legs = 0;
 
         for (const { label } of CURRENCIES) {
           const v = p.values[label];
           if (typeof v === "number") {
             sum += v;
-            hasAny = true;
+            legs++;
           }
         }
 
-        return hasAny ? -sum : null;
+        return legs===7 ? -sum : null;
       });
 
       series.push({
@@ -147,7 +147,7 @@ export default function TestCurrencyStrengthChart({
         type: "line",
         showSymbol: false,
         smooth: true,
-        connectNulls: true,
+        connectNulls: false,
         lineStyle: { width: 3 },
         emphasis: { focus: "series" },
         data: usdData,

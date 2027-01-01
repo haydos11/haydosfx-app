@@ -247,6 +247,18 @@ function brokerSymbol(symbol:string) {
   const proxies:Record<string,string>={"GC=F":"XAUUSD","NQ=F":"NAS100","YM=F":"US30"};
   return proxies[symbol];
 }
+// Link the MT5 index to the last pre-transition print, 10 April 2026.
+// Anchor denominator is the seven-leg geometric mean on that same session.
+export function basketIndex(broker:Map<string,number>,date:string){
+  const legs=["AUDUSD","EURUSD","GBPUSD","NZDUSD","USDCAD","USDCHF","USDJPY"];
+  let total=0;
+  for(const pair of legs){
+    const px=broker.get(pair+"__"+date);
+    if(!px||px<=0||!Number.isFinite(px))return null;
+    total+=(pair.startsWith("USD")?1:-1)*Math.log(px);
+  }
+  return 143.40951526929947*Math.exp(total/7)/2.2216809419502375;
+}
 async function brokerCloses(cutoff:string, dates:Set<string>, symbols:Set<string>){
   const db=getSupabaseAdmin();
   const out=new Map<string,number>();
@@ -342,7 +354,7 @@ export async function syncCotMarketPrices(
 
   const pairCodes = fxIndexPairRows.map((p) => p.pair_code);
   const existingFxIndexPrices = await fetchAllExistingFxIndexPrices(
-    pairCodes,
+    [...pairCodes,"USD"],
     cutoff
   );
   const existingFxIndexSet = new Set(
@@ -464,6 +476,14 @@ export async function syncCotMarketPrices(
   }
 
   const fxDatesSorted = [...neededFxDates].sort();
+  for(const price_date of fxDatesSorted){
+    if(price_date<="2026-04-10")continue;
+    const close=basketIndex(broker,price_date);
+    const cached=fxCache.get("USD__"+price_date);
+    if(close!=null && (!cached || Math.abs(Number(cached.close)-close)>1e-9)){
+      fxIndexRowsToInsert.push({pair_code:"USD",price_date,close,source:"mt5_basket",updated_at:new Date().toISOString()});
+    }
+  }
 
   console.log(
     `[price-sync] Need FX helper prices for ${fxDatesSorted.length} unique dates across ${fxIndexPairRows.length} pairs.`

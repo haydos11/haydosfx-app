@@ -83,6 +83,7 @@ test('Discord digest includes verified per-report and 7d figures even with a mis
   const segment=src.slice(src.indexOf('async function generateDigest'),src.indexOf('function chunkDiscordMessage'));
   const comparison=src.slice(src.indexOf('function buildDiscordText'),src.indexOf('export async function generateDigest'));
   const rows=plan.currencies.map(asset_code=>({asset_code,source:"cot_weekly_cron",result_text:"cached"}));
+  rows.push({asset_code:"USD",source:"manual",result_text:"manual"});
   let payload;
   const db={from:()=>db,upsert:v=>{payload=v;return db},select:()=>db,single:()=>({data:payload})};
   const deps={getCompletedAnalysesForDate:()=>rows,getDigestRow:()=>null,
@@ -92,7 +93,8 @@ test('Discord digest includes verified per-report and 7d figures even with a mis
   const make=Function(...Object.keys(deps),comparison+segment+';return generateDigest')(...Object.values(deps));
   for(const week of [null,{net:2200}]){
     const periodRows=plan.currencies.map(code=>({code,periods:{report:{from:'2027-01-04',days:2,weekdays:2,net:-145},target:'2026-12-30',week}}));
-    const {row}=await make({analysisDate:"2027-01-06",weeklyCodes:plan.currencies,periodRows});
+    const {row}=await make({analysisDate:"2027-01-06",weeklyCodes:plan.currencies,periodRows,basket:{code:"USD",usdDirectional:33700000000,sentiment:"Increasing Bullish",movePct:.4345,reaction:"confirmation",periods:{report:{usd:631000000}}}});
+    assert.match(row.discord_text,/Inferred USD/);assert.match(row.discord_text,/0.43% · confirmation/);assert.equal(row.source_row_count,7);
     assert.ok(row.discord_text.includes('2027-01-04 → 2027-01-06'));
     for(const code of plan.currencies)assert.ok(row.discord_text.includes(code+'  ·  Prior -145  |  7d '+(week?'+2,200':'n/a')));
   }
@@ -123,4 +125,30 @@ test('Crosses exclude both legs, compare weekly direction and never pad thin rep
   assert.match(screen([thin[0],thin.at(-1)],date),/No qualifying/);
   thin[0].periods.report.from='2026-12-20';
   assert.match(screen(thin,date),/No comparable/);
+});
+
+test('Inferred basket has seven distinct legs, signed contributions, no feedback and symmetric reactions',()=>{
+  const date='2026-12-28', from='2026-12-21';
+  const rows=plan.currencies.map((code,i)=>({code,date,group:'FX',usdDirectional:-100-i,periods:{report:{from,usd:-i},week:{usd:-i}}}));
+  const legs=inputs.contributions(rows,date,from);
+  assert.equal(legs.length,7);
+  assert.equal(legs.reduce((s,c)=>s+c.prior,0),21);
+  assert.equal(inputs.contributions(rows.slice(1),date,from).length,0);
+  assert.equal(inputs.contributions([...rows.slice(1),rows[1]],date,from).length,0);
+  for(const [d,m,label] of [[1,.2,'confirmation'],[-1,-.2,'confirmation'],[-1,.2,'fade'],[1,-.2,'fade'],[1,-.01,'neutral'],[1,null,null],[0,.8,'neutral']]){
+    assert.equal(inputs.basketReaction(d,m),label);
+  }
+  const basket={code:'USD',group:'FX',usdDirectional:-1e9,movePct:-.2,reaction:'confirmation',periods:{report:{usd:-1e9}}};
+  const scores=inputs.buildFxScores([...rows,basket]);
+  assert.equal(scores.length,7);
+  assert.equal(inputs.buildSyntheticUsdScore(scores,basket).reactionType,'confirmation');
+});
+test('MT5 geometric basket uses the correct direction and requires every close',()=>{
+  const src=stripTypeScriptTypes(readFileSync(new URL('../lib/cot/pipeline/sync-market-prices.ts',import.meta.url),'utf8'));
+  const index=Function(src.slice(src.indexOf('function basketIndex'),src.indexOf('async function brokerCloses'))+';return basketIndex')();
+  const m=new Map(['AUDUSD','EURUSD','GBPUSD','NZDUSD','USDCAD','USDCHF','USDJPY'].map(k=>[k+'__d',1]));
+  const base=index(m,'d');
+  for(const k of m.keys())m.set(k,k.startsWith('USD')?1.01:1/1.01);
+  assert.ok(Math.abs(index(m,'d')/base-1.01)<1e-10);
+  m.delete('USDCHF__d');assert.equal(index(m,'d'),null);
 });
