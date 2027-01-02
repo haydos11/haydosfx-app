@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { COUNTRY_SETS } from "@/lib/economy/series";
-import { fetchFredSeries } from "@/lib/economy/fred";
+import { fetchFredSeries, fredPublication } from "@/lib/economy/fred";
 import { transformSeries } from "@/lib/economy/transforms";
 import { getUkCalendarSeries } from "@/lib/economy/uk/calendar";
 import { getAuCalendarSeries } from "@/lib/economy/au/calendar";
@@ -66,13 +66,29 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Missing FRED_API_KEY" }, { status: 500 });
   }
 
+  const publications=new Map<string,ReturnType<typeof fredPublication>>();
   const results = await Promise.allSettled(
     defs.map(async (def): Promise<EconomySeriesOut> => {
       const raw = await fetchFredSeries(def.id, start, end, apiKey);
       const data = transformSeries(raw, def.transform);
       const latest = data[data.length - 1] ?? null;
 
+      const frequency=["DFEDTARU","DGS2","DGS10","T5YIE"].includes(def.id)?"daily":
+        ["ICSA","CCSA"].includes(def.id)?"weekly":
+        ["GDPC1","ECIALLCIV","A191RL1Q225SBEA"].includes(def.id)?"quarterly":"monthly";
+      const native=raw.at(-1);
+      if(country==="us"&&setName==="core"&&latest&&native&&frequency!=="daily"&&
+          native.date.slice(0,7)===latest.date.slice(0,7)){
+        const key=def.id+"/"+native.date;
+        const pending=publications.get(key)??fredPublication(def.id,native.date,apiKey).catch(()=>({}));
+        publications.set(key,pending);
+        Object.assign(latest,await pending);
+      }
+      const metadata=country==="us"&&setName==="core"?{
+        frequency,provider:"FRED · "+def.id+(frequency==="daily"?"":" · ALFRED release history")
+      }:{};
       return {
+        ...metadata,
         id: def.slug ?? def.id,
         label: def.label,
         units: def.units ?? "level",

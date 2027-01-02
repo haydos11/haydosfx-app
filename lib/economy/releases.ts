@@ -1,6 +1,6 @@
 // Each published calendar entry is tied to one observation period. Never roll
 // a scheduled release into a confirmed publication simply because time passed.
-type Observation={date:string;released?:string;nextRelease?:string;firstSeen?:string};
+type Observation={date:string;released?:string;updated?:string;nextRelease?:string;firstSeen?:string};
 type Source={id:string;latestDate:string|null;provider?:string;frequency?:string;refreshedAt?:string;points:Observation[]};
 type Event=[string,string,string?];
 const prices:Record<string,Event>={
@@ -57,6 +57,9 @@ export function describe(s:Source,now=Date.now()){
   if(!d)return null;
   const f=s.frequency??"release";
   const age=(now-Date.parse(d))/86400000;
+  if(s.provider?.startsWith("FRED · ")&&f==="daily"){
+    return {title:"Observed "+fmt(d),detail:"Daily reading",next:"",warning:age>7?"Check for a newer reading":""};
+  }
   if(f==="report"||f==="release"||f==="daily"){
     const label=f==="report"?"Positions as of ":f==="daily"?"Rate observed ":"Released ";
     return {title:label+fmt(d),detail:f==="release"?"Reference period unavailable":"",next:"",
@@ -74,6 +77,17 @@ export function describe(s:Source,now=Date.now()){
   const ukRolling=/^uk-(unemployment|average-earnings)/.test(s.id);
   const shortMonth=(i:number)=>new Date(Date.UTC(y,i,1)).toLocaleDateString("en-GB",{timeZone:"UTC",month:"short",year:"numeric"});
   const period=q?"Q"+(Math.floor(m/3)+1)+" "+y:ukRolling?shortMonth(m-1)+" – "+shortMonth(m+1):month(d);
+  if(s.provider?.startsWith("FRED · ")){
+    const weekly=f==="weekly";
+    const end=weekly?Date.parse(d):Date.UTC(y,q?Math.floor(m/3)*3+3:m+1,1);
+    const lag=weekly?(s.id==="claims_continuing"?15:9):q?95:/jolts|michigan|umich/.test(s.id)?65:50;
+    return {
+      title:released?"Released "+fmt(released):"Release date unconfirmed",
+      detail:weekly?"For week ending "+fmt(d):"For "+period,
+      next:last?.updated?"Updated "+fmt(last.updated):"",
+      warning:now>end+lag*86400000?"Check for a newer reading":""
+    };
+  }
   const end=Date.UTC(y,q?Math.floor(m/3)*3+3:m+1,1);
   const lag=s.id.includes("cpi")?32:q?95:ukRolling?90:/gdp|retail/.test(s.id)?65:50;
   const overdue=next?now>=Date.parse(next)+86400000:now>end+lag*86400000;

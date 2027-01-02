@@ -129,3 +129,24 @@ export async function fetchFredSeries(
   const jsonUnknown: unknown = await res.json();
   return parseFredResponse(jsonUnknown);
 }
+
+
+// Query a single native observation. Chart transforms may move its date to
+// month-end, so the caller must pass the original FRED date.
+export async function fredPublication(id:string,date:string,apiKey:string){
+  const before=new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
+  const opts:FetchFredOptions={
+    apiKey,start:date,end:date,retries:0,timeoutMs:5000,revalidate:3600,
+    params:{realtime_start:before,output_type:1}
+  };
+  const res=await fetchWithRetry(buildFredUrl(id,opts),opts);
+  if(!res.ok)return {};
+  const json=await res.json() as {observations?:{date:string;realtime_start:string;value:string}[]};
+  const today=new Date().toISOString().slice(0,10);
+  const dates=(json.observations??[])
+    .filter(o=>o.date===date&&o.value&&Number.isFinite(Number(o.value)))
+    .map(o=>o.realtime_start)
+    .filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&d>=date&&d<=today).sort();
+  const released=dates[0],updated=dates.at(-1);
+  return released?{released,...(updated&&updated>released?{updated}:{})}:{};
+}

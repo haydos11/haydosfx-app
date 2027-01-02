@@ -2,11 +2,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { SeriesSource } from "@/components/economy/SeriesSource";
 import { SurveySources } from "@/components/economy/SurveySources";
 import { EconCard } from "@/components/economy/EconCard";
 
-type Point = { date: string; value: number };
+type Point = { date: string; value: number; released?:string; updated?:string };
 type CardSeries = {
+  provider?:string;
+  frequency?:string;
   slug?: string;
   preferred?: boolean;
   id: string;
@@ -155,7 +158,7 @@ export default function UsEconomyPage() {
             key={s.slug ?? `${s.id}:${s.label}:${idx}`}
             title={s.label}
             latest={s.latest}
-            latestDate={s.latestDate}
+            releaseInfo={s.frequency?<SeriesSource series={s}/>:undefined}
             units={s.units}
             decimals={s.decimals}
             points={s.points}
