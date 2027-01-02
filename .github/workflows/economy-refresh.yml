@@ -14,9 +14,9 @@ jobs:
   refresh:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 13
+    timeout-minutes: 27
     steps:
-      - name: Update all three economies and report coverage
+      - name: Update all seven economies and report coverage
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         shell: bash
@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           test -n "$CRON_SECRET"
           failed=0
-          for country in uk eu ca; do
+          for country in uk eu ca au nz jp ch; do
             if ! curl -sS --fail-with-body --retry 1 --retry-delay 12 --max-time 95 -X POST \
               -H "Authorization: Bearer $CRON_SECRET" \
               "https://app.haydosfx.com/api/cron/economy?country=$country" | jq -er '"CHECK \(.country) \(.updated) updates \(.errors)", .ok'; then
@@ -36,7 +36,7 @@ jobs:
         if: github.event_name == 'push'
         run: |
           node --input-type=module <<'NODE'
-          for(const [country,expected] of [["gb",8],["eu",9],["ca",9]]){
+          for(const [country,expected] of [["gb",8],["eu",9],["ca",10],["au",8],["nz",7],["jp",7],["ch",6]]){
             const res=await fetch("https://app.haydosfx.com/api/economy?set=core&country="+country+"&start=2022-01-01",{redirect:"manual"});
             if([301,302,303,307,308,401,403].includes(res.status)){
               console.log("CHECK",country,"login required");
@@ -46,6 +46,8 @@ jobs:
             const rows=data.series||[];
             const official=rows.filter(s=>s.refreshedAt&&s.provider&&s.points?.length);
             console.log("CHECK",country,official.length,"official",rows.filter(s=>!s.refreshedAt).map(s=>s.id).join(","));
-            if(!res.ok || official.length!==expected)process.exitCode=1;
+            const cot=rows.find(s=>s.frequency==="report"&&s.id.includes("-cftc-"));
+            console.log("CHECK",country,cot?.provider,cot?.latestDate,cot?.latest);
+            if(!res.ok || official.length!==expected||!cot||!Number.isFinite(cot.latest))process.exitCode=1;
           }
           NODE
