@@ -14,6 +14,27 @@ const prices:Record<string,Event>={
   jp:["2026-11","2026-12-18","2027-01-22"],
   tokyo:["2026-12","2026-12-25","2027-01-29"]
 };
+// Dates published in ABS, Stats NZ, Japan Statistics Bureau and StatCan calendars.
+// A schedule alone is never evidence of publication.
+const scheduled:Record<string,Record<string,string>>={
+  au:{"2026-11":"2027-01-27","2026-12":"2027-02-24","2027-01":"2027-03-24","2027-02":"2027-04-28"},
+  auQ:{"2026-12":"2027-04-28"},
+  ca:{"2026-12":"2027-02-16"},
+  nz:{"2026-12":"2027-04-23","2027-03":"2027-07-29"},
+  jp:{"2026-12":"2027-02-19","2027-01":"2027-03-19"},
+  tokyo:{"2027-01":"2027-02-26","2027-02":"2027-03-26"}
+};
+function nextDate(id:string,d:string,f:string){
+  if(id.includes("cpi")){
+    const key=id.includes("tokyo")?"tokyo":id.startsWith("au-")&&f==="quarterly"?"auQ":id.slice(0,2);
+    return scheduled[key]?.[d.slice(0,7)];
+  }
+  if(d==="2026-10-01"){
+    if(id==="au-monthly-household-spending-mom")return "2027-01-12";
+    if(id==="ca-retail-sales-mom")return "2027-01-22";
+    if(id==="ca-gdp-mom"||id==="ca-gdp-yoy")return "2027-01-29";
+  }
+}
 function announcement(id:string,frequency:string):Event|undefined{
   const country=id.slice(0,2);
   if(id.includes("cpi"))return prices[id.includes("tokyo")?"tokyo":country==="au"&&frequency==="quarterly"?"auQ":country];
@@ -41,7 +62,7 @@ export function describe(s:Source,now=Date.now()){
   const event=announcement(s.id,f);
   const matched=event?.[0]===d.slice(0,7);
   const released=last?.released||(matched?event?.[1]:undefined);
-  const next=last?.nextRelease||(matched?event?.[2]:undefined);
+  const next=last?.nextRelease||(matched?event?.[2]:undefined)||nextDate(s.id,d,f);
   const date=day(d);
   const m=date.getUTCMonth();
   const y=date.getUTCFullYear();
@@ -57,7 +78,7 @@ export function describe(s:Source,now=Date.now()){
     title:released?"Released "+fmt(released):last?.firstSeen?"First seen "+fmt(last.firstSeen):"Release date unconfirmed",
     detail:"For "+period,
     next:next?(s.id.startsWith("eu-")&&s.id.includes("cpi")?"Next final ":"Next release ")+fmt(next):
-      s.id.includes("cpi")?"Expected "+month(new Date(expected).toISOString().slice(0,10))+" (estimate)":"",
+      released||s.id.includes("cpi")?"Expected "+month(new Date(expected).toISOString().slice(0,10))+" (estimate)":"",
     warning:overdue?(next?"New release due · awaiting data":"Check for a newer reading"):""
   };
 }

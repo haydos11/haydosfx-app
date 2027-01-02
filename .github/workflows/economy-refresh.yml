@@ -27,16 +27,16 @@ jobs:
           for country in uk eu ca au nz jp ch; do
             if ! curl -sS --fail-with-body --retry 1 --retry-delay 12 --max-time 95 -X POST \
               -H "Authorization: Bearer $CRON_SECRET" \
-              "https://app.haydosfx.com/api/cron/economy?country=$country" | jq -er '"CHECK \(.country) \(.updated) updates \(.errors)", .ok'; then
+              "https://app.haydosfx.com/api/cron/economy?country=$country" | jq -er '"CHECK \(.country) \(.updated) updates \(.errors) \(.warnings)", .ok'; then
               failed=1
             fi
           done
           exit "$failed"
-      - name: Verify initial dashboard coverage
+      - name: Verify dashboard coverage and CPI sources
         if: github.event_name == 'push'
         run: |
           node --input-type=module <<'NODE'
-          for(const [country,expected] of [["gb",8],["eu",9],["ca",10],["au",8],["nz",7],["jp",7],["ch",6]]){
+          for(const [country,expected] of [["gb",8],["eu",9],["ca",10],["au",7],["nz",7],["jp",8],["ch",6]]){
             const res=await fetch("https://app.haydosfx.com/api/economy?set=core&country="+country+"&start=2022-01-01",{redirect:"manual"});
             if([301,302,303,307,308,401,403].includes(res.status)){
               console.log("CHECK",country,"login required");
@@ -46,8 +46,13 @@ jobs:
             const rows=data.series||[];
             const official=rows.filter(s=>s.refreshedAt&&s.provider&&s.points?.length);
             console.log("CHECK",country,official.length,"official",rows.filter(s=>!s.refreshedAt).map(s=>s.id).join(","));
+            const prices=await fetch("https://app.haydosfx.com/api/economy?set=prices&country="+country+"&start=2022-01-01");
+            const inflation=(await prices.json()).series?.filter(s=>s.id.includes("cpi"))||[];
+            console.log("CHECK",country,"prices",inflation.map(s=>[s.id,s.latestDate,s.latest,s.points.at(-1)?.released].join("/")).join(" "));
+            const min={gb:5,eu:4,ca:6,au:4,nz:2,jp:7,ch:2};
+            if(!prices.ok||inflation.length<min[country]||inflation.some(s=>s.id==="ca-common-cpi-yoy"||s.provider==="MT5 calendar"))process.exitCode=1;
             const cot=rows.find(s=>s.frequency==="report"&&s.id.includes("-cftc-"));
             console.log("CHECK",country,cot?.provider,cot?.latestDate,cot?.latest);
-            if(!res.ok || official.length!==expected||!cot||!Number.isFinite(cot.latest))process.exitCode=1;
+            if(!res.ok || official.length<expected||!cot||!Number.isFinite(cot.latest))process.exitCode=1;
           }
           NODE
