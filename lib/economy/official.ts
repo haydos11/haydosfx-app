@@ -61,7 +61,7 @@ function euro(slug:string,query:string,quarterly=false):Job{
     if(data.id.at(-1)!=="time"||data.size.slice(0,-1).some(n=>n!==1))throw new Error("Ambiguous Eurostat series");
     const points=Object.entries(data.dimension.time.category.index).flatMap(([key,i])=>{
       const date=quarterly?key.slice(0,4)+"-"+["01","04","07","10"][Number(key.slice(-1))-1]+"-01":month(key);
-      return point(date,data.value[i]);
+      return point(date,data.value[i]).map(p=>slug==="trade-balance"?{...p,value:Math.round(p.value*1e6)}:p);
     });
     return [series("eu-"+slug,"Eurostat · EA21",points,quarterly?"quarterly":"monthly")];
   };
@@ -84,6 +84,8 @@ function ecb(slug:string,id:string){
 }
 type StatRow={object?:{vectorId:number;vectorDataPoint?:{refPer:string;value:number|null}[]}};
 const vectors:Record<number,[string,number?,number?][]> = {
+  1446859483:[["retail-sales-mom",1]],
+  87008984:[["trade-balance"]],
   41690973:[["cpi-yoy",12],["cpi-mom",1]],
   65201210:[["gdp-mom",1],["gdp-yoy",12]],
   2062811:[["employment-change",1,1000]],
@@ -101,7 +103,7 @@ async function statcan(){
     if(!obj?.vectorDataPoint||!vectors[obj.vectorId])return [];
     const values=obj.vectorDataPoint.flatMap(p=>point(month(p.refPer),p.value));
     return vectors[obj.vectorId].map(([slug,lag,scale])=>series("ca-"+slug,"Statistics Canada · v"+obj.vectorId,
-      lag?change(values,lag,scale):values,slug==="gdp-qoq"?"quarterly":"monthly"));
+      lag?change(values,lag,scale):slug==="trade-balance"?values.map(p=>({...p,value:Math.round(p.value*1e6)})):values,slug==="gdp-qoq"?"quarterly":"monthly"));
   });
 }
 function boc(code:string,slug:string,lag?:number):Job{
@@ -123,6 +125,7 @@ const jobs:Record<string,Job[]>={
     rate("uk-boe-rate","Bank of England · IUDBEDR","https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=01/Jan/2015&Dateto=now&SeriesCodes=IUDBEDR&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N")
   ],
   eu:[
+    euro("trade-balance","ei_etea_m?stk_flow=BAL_RT&unit=MIO-EUR-SA&partner=EXT_EA21&indic=ET-T"),
     euro("cpi-yoy","prc_hicp_minr?coicop18=TOTAL&unit=RCH_A"),
     euro("core-cpi-yoy","prc_hicp_minr?coicop18=TOT_X_NRG_FOOD&unit=RCH_A"),
     euro("gdp-qoq","namq_10_gdp?na_item=B1GQ&s_adj=SCA&unit=CLV_PCH_PRE",true),

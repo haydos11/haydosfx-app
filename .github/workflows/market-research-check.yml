@@ -18,7 +18,14 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          const url="https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/ei_etea_m?lastTimePeriod=1"
-          const d=await (await fetch(url)).json()
-          for(const k of d.id)console.log("CHECK",k,JSON.stringify(d.dimension[k].category.label).slice(0,700))
+          import {collect, change} from "./lib/economy/official.ts";
+          import assert from "node:assert/strict";
+          assert.equal(change([{date:"2026-01-01",value:1},{date:"2026-03-01",value:2}],1).length,0)
+          for(const c of ["uk","eu","ca"]){
+            const a=await collect(c);
+            console.log("CHECK",c,a.results.length,JSON.stringify(a.errors));
+            for(const s of a.results) console.log("CHECK",s.id,s.points.length,s.points.at(-1).date)
+          }
           NODE
+      - run: npm ci --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+      - run: node_modules/.bin/tsc --noEmit --pretty false
