@@ -17,11 +17,10 @@ jobs:
           node-version: 24
       - name: Inspect public series
         run: |
-          sed -i -E 's@from "(\./[^"]+)"@from "\1.ts"@g' lib/economy/{external,official}.ts
           sed -i -E 's@from "(\./[^"]+)"@from "\1.ts"@g' lib/economy/{external,official,publishers}.ts
           node --input-type=module <<'NODE'
           import {collect} from './lib/economy/official.ts';
           import {japanLabour} from './lib/economy/publishers.ts';
-          console.log("CHECK",await japanLabour().catch(e=>e.message))
+          console.log("CHECK",JSON.stringify(await japanLabour().catch(e=>e.message)))
           for(const country of ['jp','au']){let x=await collect(country);console.log('CHECK',country,JSON.stringify(x.errors),JSON.stringify(x.results.filter(s=>s.id.includes('cpi')).map(s=>[s.id,s.points.at(-1)])))}
           NODE
