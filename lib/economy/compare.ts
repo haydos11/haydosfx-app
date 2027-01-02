@@ -19,7 +19,7 @@ export const metrics:Metric[]=[
  {id:"policy",title:"Central bank policy rate",group:"Rates",note:"Last observation in each month. US uses the target range upper bound and the euro area uses the deposit rate."},
  {id:"gdp-qoq",title:"Real GDP · QoQ",group:"Growth",quarter:true,note:"Change from the preceding quarter. All rates are non-annualised, including the US."},
  {id:"core-cpi-yoy",title:"Core CPI · YoY",group:"Prices",note:"Excludes food and energy. UK and euro area also exclude alcohol and tobacco. Japan uses the broad food and energy exclusion."},
- {id:"cpi-mom",title:"Headline CPI · MoM",group:"Prices",note:"Unadjusted monthly change. US uses the unadjusted index here, so it can differ from the seasonally adjusted US release. Euro area uses HICP."},
+ {id:"cpi-mom",title:"CPI · MoM (unadjusted)",group:"Prices",note:"Unadjusted monthly change. US uses the unadjusted index here, so it can differ from the seasonally adjusted US release. Euro area uses HICP."},
  {id:"participation-rate",title:"Labour force participation",group:"Labour",both:true,note:"Share of the working-age population in the labour force. Age thresholds vary. Quarterly view uses three-month averages where needed."},
  {id:"industrial-production-mom",title:"Industrial production · MoM",group:"Growth",note:"Monthly change in industrial output, seasonally adjusted."},
  {id:"retail-sales-mom",title:"Retail volume · MoM",group:"Growth",note:"Seasonally adjusted monthly volume changes. Nominal retail sales are excluded."},

@@ -22,7 +22,8 @@ function Chart({metric:m,lines,selected,range,common}:Props){
  const [focus,setFocus]=useState("");
  const [big,setBig]=useState(false);
  const relevant=economies.filter(e=>selected.includes(e.code)&&lines[e.code]);
- const q=!!m.quarter||!!m.both&&(quarter||relevant.some(e=>lines[e.code].quarterly)&&relevant.filter(e=>!lines[e.code].quarterly).length<2);
+ const needsQuarter=relevant.some(e=>lines[e.code].quarterly)&&relevant.filter(e=>!lines[e.code].quarterly).length<2;
+ const q=!!m.quarter||!!m.both&&(quarter||needsQuarter);
  const chart=useMemo(()=>{
    const rows=economies.filter(e=>selected.includes(e.code)&&lines[e.code]&&(q||!lines[e.code].quarterly)).map(e=>{
      const line=lines[e.code];
@@ -65,12 +66,14 @@ function Chart({metric:m,lines,selected,range,common}:Props){
  return <article className={"min-w-0 rounded-2xl border border-white/10 bg-[#10131b] p-4 sm:p-5 "+(big?"xl:col-span-2":"")}>
   <div className="flex items-start justify-between gap-2">
    <div><h2 className="text-base font-semibold text-slate-100">{m.title}</h2>
-    <p className="mt-1 text-xs text-slate-400">{q?"Quarterly":"Monthly"} · {common&&chart?dateLabel(chart.end):"Latest available"} · {chart?.shown.length??0} economies</p></div>
+    <p className="mt-1 text-xs text-slate-400">{q?"Quarterly":"Monthly"} · {common&&chart?dateLabel(chart.end):"Latest available"} · {chart?.shown.length??0} {chart?.shown.length===1?"economy":"economies"}</p></div>
    <div className="flex items-center gap-1">
-    {m.both&&<button className={style(q)} onClick={()=>setQuarter(!q)} aria-pressed={q} disabled={q&&relevant.filter(e=>!lines[e.code].quarterly).length<2}>{q?"Quarterly ✓":"Quarterly"}</button>}
+    {m.both&&!needsQuarter&&<button className={style(q)} onClick={()=>setQuarter(!q)}>{q?"Show monthly":"Show quarterly"}</button>}
     <button aria-label={(big?"Collapse ":"Expand ")+m.title} className="rounded-md p-2 text-slate-400 hover:bg-white/10" onClick={()=>setBig(!big)}>{big?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
    </div>
   </div>
+  {m.id==="cpi-mom"&&selected.includes("us")&&<p className="mt-2 text-xs text-slate-400">The <a className="text-violet-300 underline" href="/economy/us">US release</a> uses seasonal adjustment. This comparison uses unadjusted prices for every economy.</p>}
+  {m.id==="gdp-yoy"&&selected.some(c=>c==="uk"||c==="ca")&&<p className="mt-2 text-xs text-slate-400">UK and Canadian growth estimated from four quarterly changes.</p>}
   {chart?<><div className="my-3"><SafeEChart key={String(big)} height={big?385:235} option={chart.option} notMerge/></div>
   {pair&&Number.isFinite(delta)&&<div className="mb-3 text-xs text-violet-200">{pair[0].fx} − {pair[1].fx} · {dateLabel(chart.end)} · {delta>0?"+":""}{Number(delta.toFixed(2))} {m.index?"index points":"percentage points"}</div>}
   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -110,7 +113,7 @@ export default function ComparePage(){
    }).catch(()=>{if(!controller.signal.aborted)setStatus("error")});
    return ()=>controller.abort();
  },[attempt]);
- const visible=metrics.filter(m=>(group==="All"||m.group===group)&&selected.some(code=>data[m.id]?.[code]));
+ const visible=metrics.filter(m=>(group==="All"||m.group===group)&&selected.filter(code=>data[m.id]?.[code]).length>=Math.min(2,selected.length));
  return <main className="mx-auto max-w-[1540px] space-y-5 text-slate-100">
   <header><h1 className="text-2xl font-semibold tracking-tight">Compare economies</h1>
   <p className="mt-1 text-sm text-slate-400">Choose economies to overlay. Tap a value below any chart to highlight its line.</p></header>
@@ -133,7 +136,8 @@ export default function ComparePage(){
   </div>
   <div className="flex flex-wrap gap-1">{categories.map(g=><button key={g} className={style(group===g)} onClick={()=>setGroup(g)}>{g}</button>)}</div>
   {status==="loading"?<p role="status">Loading economic history…</p>:status!=="ready"&&<button className={button+" flex items-center gap-2 text-amber-300"} onClick={()=>{setStatus("loading");setAttempt(n=>n+1)}}><RotateCcw size={14}/> Some sources are unavailable. Retry</button>}
+  {selected.length>1&&visible.length>0&&<p className="text-xs text-slate-400">Showing {visible.length} indicators shared by at least two selected economies.</p>}
   <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">{visible.map(m=><Chart key={m.id} metric={m} lines={data[m.id]} range={range} selected={selected} common={common}/>)}</div>
-  {!visible.length&&status==="ready"&&<p>No matching indicators. Add an economy or select another category.</p>}
+  {!visible.length&&status==="ready"&&<p>No matching indicators for this selection. Add an economy or select another category.</p>}
  </main>
 }
