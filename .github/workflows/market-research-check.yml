@@ -18,11 +18,15 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          async function see(id,url,fn=t=>t.slice(0,310).replaceAll('\n',' ')){
-           try{const r=await fetch(url,{signal:AbortSignal.timeout(20000),headers:{"User-Agent":"HaydosFX Economic dashboard (https://app.haydosfx.com)","Accept":"*/*"}});const t=await r.text();console.log("CHECK",id,r.status,r.ok?fn(t):t.slice(0,110).replaceAll('\n',' '))}catch(e){console.log("CHECK",id,e.message)}}
-          
-          for(let id of ['g1','g2','g3','g6','h1','h2','h3','h5','h6','i1','i2'])await see(id,'https://www.rba.gov.au/statistics/tables/csv/'+id+'-data.csv',t=>[t.split('\n')[0].slice(0,160),t.trim().split('\n').at(-1).slice(0,85)].join(' '))
-          for(let key of ['NAEXKP01NZQ657S','NAEXKP01CHQ657S','CLVMNACSCAB1GQCH','LRUNTTTTCHQ156S','JPNPRINTO01GPSAM','JPNSLRTTO01GYSAM','CHESLRTTO01GYSAM','NZLSLRTTO01GPSAQ','AUSSLRTTO01GPSAM','JPNCSCICP03STM','JPNCSCICP02STM','SNBFORCURPOS','CHEPROINDMISMEI','CHEPIEAMP01GYM','NZLGDPRQDSNAQ','NZLNAEXKP01GPSAQ','CHENAEXKP01GPSAQ','NZLGDPRQPSMEI','LFPRTTTTNZQ156S','LRACTTTTNZQ156S','LRACTTTTAUM156S','LRUNTTTTCHQ156N','LRUN74TTCHQ156S','JPNCPICORMINMEI','LNS14000000'])await see(key,'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+key,t=>t.trim().split('\n').at(-1))
-          
+          import {bisValues,csvLine} from "./lib/economy/bis.ts"
+          for (const t of ["CBPOL","LONG_CPI"])for(const c of ["au","ch","jp","nz"]){try{let p=await bisValues(t,c);console.log("CHECK",t,c,p.length,JSON.stringify(p.at(-1)))}catch(e){console.log("CHECK",e.message)}}
+          for(let id of ["g1","g4","h3","h5","h1","i1","g1-monthly","g1.1","g6","g5"]){
+          const r=await fetch('https://www.rba.gov.au/statistics/tables/csv/'+id+'-data.csv');if(!r.ok)continue;
+          let lines=(await r.text()).split(/\r?\n/).filter(l=>l.trim()).map(csvLine);
+          const series=lines.find(l=>l[0]?.toLowerCase().includes("series id"));
+          const title=lines.find(l=>l[0]?.toLowerCase()==="title")??lines[1];
+          if(!series){console.log('CHECK',id,lines.slice(0,12).map(l=>l.slice(0,2).join('=')).join('|'));continue}
+          for(let i=1;i<series.length;i++){
+          const l=lines.findLast(l=>l[i]&&l[i]!==".."&&Number.isFinite(Number(l[i])));console.log("META",id,series[i],title[i],l?.[0],l?.[i])}}
           NODE
 
