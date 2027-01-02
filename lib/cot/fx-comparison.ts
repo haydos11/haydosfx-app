@@ -98,3 +98,15 @@ export function strengthDigest(rows:{code:string;strength?:FxReview}[],date:stri
  }
  return (used.size?section.join("\n"):heading+"\nNo complete matched price window.")+"\n\n";
 }
+
+export type StrengthRow={code:string;date:string|null;strength?:FxReview};
+export function strengthView(rows:StrengthRow[],key:keyof FxReview){
+ const fx=rows.filter(r=>fxCodes.includes(r.code));
+ const lines=fx.flatMap(r=>{
+   const s=r.strength?.[key];
+   return s&&s.to===r.date?[{...s,code:r.code}]:[];
+ }).sort((a,b)=>a.rank-b.rank);
+ const first=lines[0];
+ const matched=!!first&&lines.every(l=>l.from===first.from&&l.to===first.to);
+ return {fx,lines,first,matched,failed:fx.length>0&&fx.every(r=>!r.strength)};
+}

@@ -28,6 +28,14 @@ export async function POST(req: NextRequest) {
     if (step !== "status" && params.get("date") !== date)
       return NextResponse.json({ok:false,changed:true},{status:409});
     const { rows } = await readSnapshot();
+    if(step==="status"&&params.get("check")==="strength"){
+      const {strengthView}=await import("@/lib/cot/fx-comparison");
+      const windows=(["prior","week","month"] as const).map(key=>{
+        const view=strengthView(rows,key);
+        return {key,from:view.first?.from,to:view.first?.to,matched:view.matched,count:view.lines.length};
+      });
+      return NextResponse.json({date,windows});
+    }
     const basket=rows.find(r=>r.code==="USD" && r.date===date);
     const fx = rows.filter(row => currencies.includes(row.code));
     if (!readyWeek(fx,date,Date.now()))
@@ -91,3 +99,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ok:false,step},{status:503});
   }
 }
+

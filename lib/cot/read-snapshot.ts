@@ -1,3 +1,4 @@
+import {strengthPrices} from "./strength-prices";
 import {attachStrength,fxCodes} from "./fx-comparison";
 import {basketReaction,contributions,type TestSnapshotRow} from "./weekly-input";
 import { comparisons, historyPoint, shift, publication } from "./periods";
@@ -274,13 +275,8 @@ export async function readSnapshot() {
       const days=new Set([fxDate,week,month]);
       for(const r of rows)if(r.date===fxDate&&fxCodes.includes(r.code)&&r.periods?.report)days.add(r.periods.report.from);
       try{
-        const daily=await supabase.from("fx_candles").select("symbol,time,close")
-          .eq("timeframe","D1").eq("source","mt5").in("time",[...days].map(d=>d+"T00:00:00Z"))
-          .abortSignal(AbortSignal.timeout(5000));
-        if(daily.error)throw Error("Daily closes unavailable");
-        attachStrength(rows,history.data??[],(daily.data??[]).map(p=>({
-          date:String(p.time).slice(0,10),symbol:p.symbol,price:Number(p.close)
-        })),fxDate,week,month);
+        const closes=await strengthPrices(supabase,days);
+        attachStrength(rows,history.data??[],closes,fxDate,week,month);
       }catch{console.warn("COT strength unavailable for",fxDate)}
     }
     return {rows,latestDate};

@@ -31,3 +31,30 @@ test("position delta is date matched and release data cannot leak into strength"
  assert.equal(rows[0].strength.week.flow,null);
  assert.match(rows[0].strength.week.watch,/resilient/);
 });
+
+import {strengthView} from "../lib/cot/fx-comparison.ts";
+import {PAIRS} from "../lib/fx/intraday-strength.ts";
+import {readFileSync} from "node:fs";
+import {stripTypeScriptTypes} from "node:module";
+test("snapshot retries a timeout and supplies all three strength controls",async()=>{
+ const code=stripTypeScriptTypes(readFileSync(new URL("../lib/cot/strength-prices.ts",import.meta.url),"utf8"));
+ const load=Function("PAIRS",code.slice(code.indexOf("async function strengthPrices"))+";return strengthPrices")(PAIRS);
+ const month="2026-11-30";
+ const days=new Set([from,to,month]);
+ let attempts=0;
+ const query={from:()=>query,select:()=>query,eq:()=>query,in:(field,values)=>{
+   if(field==="symbol")assert.deepEqual(values,PAIRS);
+   if(field==="time")assert.equal(values.length,3);
+   return query;
+ },abortSignal:()=>++attempts===1?{error:{code:"57014"}}:{data:PAIRS.flatMap(symbol=>[...days].map(date=>({time:date+"T00:00:00+00:00",symbol,close:"1.12"})))}};
+ const rows=fxCodes.map(code=>({date:to,code,periods:{report:{from}}}));
+ assert.equal(strengthView(rows,"prior").failed,true);
+ attachStrength(rows,[],await load(query,days),to,from,month);
+ assert.equal(attempts,2);
+ for(const key of ["prior","week","month"]){
+   const view=strengthView(JSON.parse(JSON.stringify(rows)),key);
+   assert.ok(view.matched);
+   assert.equal(view.lines.length,8);
+   assert.equal(view.first.from,key==="month"?month:from);
+ }
+});

@@ -1,21 +1,15 @@
 "use client";
 import {useState} from "react";
-import {fxCodes,type FxReview} from "@/lib/cot/fx-comparison";
+import {strengthView,type FxReview,type StrengthRow} from "@/lib/cot/fx-comparison";
 
-type Row={code:string;date:string|null;strength?:FxReview};
+
 function pct(n:number|null){
  return n==null?"—":<span className={n>=.05?"text-emerald-300":n<=-.05?"text-rose-300":"text-slate-300"}>{n>0?"+":""}{n.toFixed(2)}%</span>
 }
-export default function StrengthPanel({rows}:{rows:Row[]}){
+export default function StrengthPanel({rows}:{rows:StrengthRow[]}){
  const [key,setKey]=useState<keyof FxReview>("week");
- const fx=rows.filter(r=>fxCodes.includes(r.code));
+ const {fx,lines,first,matched,failed}=strengthView(rows,key);
  if(!fx.length)return null;
- const lines=fx.flatMap(r=>{
-   const s=r.strength?.[key];
-   return s&&s.to===r.date?[{...s,code:r.code}]:[];
- }).sort((a,b)=>a.rank-b.rank);
- const first=lines[0];
- const matched=first&&lines.every(l=>l.from===first.from&&l.to===first.to);
  return <section className="my-4 min-w-0 rounded-xl border border-white/10 bg-white/[.02] p-4 text-sm text-slate-100">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <div><h2 className="font-semibold">Currency strength vs COT</h2>
@@ -24,7 +18,7 @@ export default function StrengthPanel({rows}:{rows:Row[]}){
      className={"rounded-lg px-3 py-2 text-xs "+(key===k?"bg-violet-500/25 text-violet-200":"bg-white/5 text-slate-300")}>
      {k==="prior"?"Prior report":k==="week"?"7 days":"28 days"}</button>)}</div>
   </div>
-  {!matched?<p className="mt-4 text-amber-200">No complete 28-pair comparison for these dates. Try another window.</p>:
+  {!matched?<p className="mt-4 text-amber-200">{failed?"Couldn’t load MT5 daily closes.": "The selected dates lack a complete set of 28 pairs."} <button type="button" className="underline" onClick={()=>window.location.reload()}>Retry</button></p>:
   <div className="mt-4 grid gap-2 lg:grid-cols-2">
    {lines.map(s=><div key={s.code} className="rounded-lg border border-white/10 bg-black/20 p-3">
     <div className="flex flex-wrap justify-between gap-2">
