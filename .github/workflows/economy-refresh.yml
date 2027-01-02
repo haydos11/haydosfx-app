@@ -32,7 +32,7 @@ jobs:
             fi
           done
           exit "$failed"
-      - name: Verify dashboard coverage and CPI sources
+      - name: Verify independent economic sources and survey coverage
         if: github.event_name == 'push'
         run: |
           node --input-type=module <<'NODE'
@@ -47,7 +47,13 @@ jobs:
             const official=rows.filter(s=>s.refreshedAt&&s.provider&&s.points?.length);
             console.log("CHECK",country,official.length,"official",rows.filter(s=>!s.refreshedAt).map(s=>s.id).join(","));
             const prices=await fetch("https://app.haydosfx.com/api/economy?set=prices&country="+country+"&start=2022-01-01");
-            const inflation=(await prices.json()).series?.filter(s=>s.id.includes("cpi"))||[];
+            const priceRows=(await prices.json()).series||[];
+            const inflation=priceRows.filter(s=>s.id.includes("cpi"));
+            const surveys=rows.filter(s=>s.id.includes("-oecd-")||s.id.endsWith("-confidence"));
+            const producer=priceRows.filter(s=>s.id.includes("-ppi-"));
+            console.log("CHECK surveys",country,surveys.map(s=>s.id+"/"+s.latestDate).join(","),producer.map(s=>s.id+"/"+s.latestDate).join(","));
+            if(surveys.length!==2||data.meta?.source!=="official + COT"||[...priceRows,...rows].some(s=>!s.provider||/mt5|calendar/i.test(s.provider)||s.id.endsWith("-pmi")))process.exitCode=1;
+            if(["gb","eu"].includes(country)&&producer.length!==2)process.exitCode=1;
             console.log("CHECK",country,"prices",inflation.map(s=>[s.id,s.latestDate,s.latest,s.points.at(-1)?.released].join("/")).join(" "));
             const min={gb:5,eu:4,ca:6,au:4,nz:2,jp:7,ch:2};
             if(!prices.ok||inflation.length<min[country]||inflation.some(s=>s.id==="ca-common-cpi-yoy"||s.provider==="MT5 calendar"))process.exitCode=1;
@@ -55,4 +61,9 @@ jobs:
             console.log("CHECK",country,cot?.provider,cot?.latestDate,cot?.latest);
             if(!res.ok || official.length<expected||!cot||!Number.isFinite(cot.latest))process.exitCode=1;
           }
+          const us=await fetch("https://app.haydosfx.com/api/economy?country=us&set=core&start=2022-01-01");
+          const data=await us.json();
+          const ids=data.series?.map(s=>s.id)||[];
+          console.log("CHECK US",us.status,data.meta?.source,ids.includes("philly_manufacturing"),ids.includes("retail_nominal_mom"));
+          if(!us.ok||data.meta?.source!=="fred"||ids.some(id=>id.startsWith("ism_"))||!ids.includes("philly_manufacturing")||!ids.includes("retail_nominal_mom"))process.exitCode=1;
           NODE
