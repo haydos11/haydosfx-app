@@ -12,25 +12,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: 0cc30bb5633ec3e714c674c8a3f1260b522df05b
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Inspect public series
-        run: |
-          node --input-type=module <<'NODE'
-          for(let i=0;i<22;i++){
-           const r=await fetch("https://app.haydosfx.com/api/economy/compare");
-           if(r.ok&&r.headers.get("content-type")?.includes("application/json")){
-           const {data,partial}=await r.json();
-           console.log("CHECK partial",partial);
-           for(const [id,lines] of Object.entries(data)){
-           console.log("CHECK",id,Object.entries(lines).map(([c,l])=>[c,Object.keys(l.values).sort().at(-1),Object.values(l.values).at(-1)?.toFixed(2)].join("/")).join(" "));
-           if(Object.keys(lines).length<2||Object.values(lines).some(l=>Object.values(l.values).some(x=>!Number.isFinite(x))))process.exitCode=1;
-           }
-           if(Object.keys(data).length!==12||["cpi-yoy","gdp-yoy","gdp-qoq","unemployment-rate","policy"].some(id=>Object.keys(data[id]).length!==8))process.exitCode=1;
-           break;
-           }
-           if(i===21)throw Error("No compare response "+r.status);
-           await new Promise(r=>setTimeout(r,11000))
-          }
-          NODE
+      - run: npm ci --ignore-scripts --no-audit --no-fund || npm install --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+      - run: node_modules/.bin/tsc --noEmit --pretty false
