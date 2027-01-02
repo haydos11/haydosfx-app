@@ -20,6 +20,9 @@ jobs:
           node --input-type=module <<'NODE'
           async function see(id,url,fn=t=>t.slice(0,310).replaceAll('\n',' ')){
            try{const r=await fetch(url,{signal:AbortSignal.timeout(20000),headers:{"User-Agent":"HaydosFX Economic dashboard (https://app.haydosfx.com)","Accept":"*/*"}});const t=await r.text();console.log("CHECK",id,r.status,r.ok?fn(t):t.slice(0,110).replaceAll('\n',' '))}catch(e){console.log("CHECK",id,e.message)}}
-          for(const c of ['AU','NZ','JP','CH']){let f=c==='NZ'?'Q':'M';for(let key of ["NGDPRSAXDC"+c+"Q","LRHUTTTT"+c+f+"156S","LRUNTTTT"+c+f+"156S","LFEMTTTT"+c+f+"647S","LREM64TT"+c+f+"156S","SLRTTO01"+c+f+"661S","PRINTO01"+c+f+"661S","BSCICP03"+c+f+"665S","CSCICP03"+c+f+"665S","XTNTVA01"+c+"M667S","CPALTT01"+c+f+"659N","CPALTT01"+c+f+"657N","FPCPITOTLZG"+c,"CPALTT01"+c+"Q659N","FDSAOP"+c+"M","PPIACO"+c+"M","XTEXVA01"+c+"M667S","XTIMVA01"+c+"M667S","IR3TIB01"+c+"M156N","LFEATTTT"+c+f+"647S"]){try{let r=await fetch("https://fred.stlouisfed.org/graph/fredgraph.csv?id="+key,{signal:AbortSignal.timeout(7000)});if(r.ok){let t=await r.text();console.log("CHECK",key,t.trim().split('\n').at(-1).slice(0,50))}}catch{}}}
+          
+          for(let id of ['g1','g2','g3','g6','h1','h2','h3','h5','h6','i1','i2'])await see(id,'https://www.rba.gov.au/statistics/tables/csv/'+id+'-data.csv',t=>[t.split('\n')[0].slice(0,160),t.trim().split('\n').at(-1).slice(0,85)].join(' '))
+          for(let key of ['NAEXKP01NZQ657S','NAEXKP01CHQ657S','CLVMNACSCAB1GQCH','LRUNTTTTCHQ156S','JPNPRINTO01GPSAM','JPNSLRTTO01GYSAM','CHESLRTTO01GYSAM','NZLSLRTTO01GPSAQ','AUSSLRTTO01GPSAM','JPNCSCICP03STM','JPNCSCICP02STM','SNBFORCURPOS','CHEPROINDMISMEI','CHEPIEAMP01GYM','NZLGDPRQDSNAQ','NZLNAEXKP01GPSAQ','CHENAEXKP01GPSAQ','NZLGDPRQPSMEI','LFPRTTTTNZQ156S','LRACTTTTNZQ156S','LRACTTTTAUM156S','LRUNTTTTCHQ156N','LRUN74TTCHQ156S','JPNCPICORMINMEI','LNS14000000'])await see(key,'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+key,t=>t.trim().split('\n').at(-1))
+          
           NODE
 
