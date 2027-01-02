@@ -6,6 +6,11 @@ import type { EChartsOption, LineSeriesOption } from "echarts";
 
 type Point = { date: string; value: number };
 
+function axisPercent(value: number): string {
+  // Preserve fractional ticks and suppress floating-point noise and negative zero.
+  return String(Number(value.toFixed(6))) + "%";
+}
+
 function axisKM(v: number): string {
   const a = Math.abs(v);
   if (a >= 1_000_000) return (v / 1_000_000).toFixed(a >= 10_000_000 ? 0 : 1).replace(/\.0$/, "") + "m";
@@ -95,7 +100,7 @@ export function EconCard({
 
   const option: EChartsOption = {
     animation: false,
-    grid: { left: 44, right: 12, top: 18, bottom: 32 },
+    grid: { left: units === "pct" ? 8 : 44, containLabel: units === "pct", right: 12, top: 18, bottom: units === "pct" ? 10 : 32 },
     xAxis: {
       type: "time",
       boundaryGap: [0, 0] as const,
@@ -107,12 +112,13 @@ export function EconCard({
     },
     yAxis: {
       type: "value",
+      ...(units === "pct" ? { splitNumber: 5, minInterval: 0.000001 } : {}),
       axisLine: { lineStyle: { color: axisColor } },
       axisTick: { show: false },
       axisLabel: {
         color: labelColor,
         fontSize: 11,
-        formatter: (val: number) => (units === "pct" ? `${val.toFixed(0)}%` : axisKM(val)),
+        formatter: (val: number) => (units === "pct" ? axisPercent(val) : axisKM(val)),
       },
       splitLine: { show: true, lineStyle: { color: gridColor } },
     },
