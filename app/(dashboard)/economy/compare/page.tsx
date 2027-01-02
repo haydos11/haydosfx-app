@@ -61,6 +61,12 @@ function Chart({metric:m,lines,selected,range,common}:Props){
    return {shown,option,end,active};
  },[m,lines,selected,range,common,q,focus,big]);
  const absent=selected.filter(code=>!chart?.shown.some(r=>r.code===code));
+ // Rank the value tiles without changing chart series order or the two-economy spread.
+ const ranked=chart?[...chart.shown].sort((a,b)=>{
+   const av=a.values[common?chart.end:a.last];
+   const bv=b.values[common?chart.end:b.last];
+   return bv-av;
+ }):[];
  const pair=chart?.shown.length===2?chart.shown:null;
  const delta=pair&&chart?pair[0].values[chart.end]-pair[1].values[chart.end]:NaN;
  return <article className={"min-w-0 rounded-2xl border border-white/10 bg-[#10131b] p-4 sm:p-5 "+(big?"xl:col-span-2":"")}>
@@ -77,7 +83,7 @@ function Chart({metric:m,lines,selected,range,common}:Props){
   {chart?<><div className="my-3"><SafeEChart key={String(big)} height={big?385:235} option={chart.option} notMerge/></div>
   {pair&&Number.isFinite(delta)&&<div className="mb-3 text-xs text-violet-200">{pair[0].fx} − {pair[1].fx} · {dateLabel(chart.end)} · {delta>0?"+":""}{Number(delta.toFixed(2))} {m.index?"index points":"percentage points"}</div>}
   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-   {chart.shown.map(r=>{
+   {ranked.map(r=>{
      const k=common?chart.end:r.last;
      return <button key={r.code} title={r.name+" · "+r.source} aria-pressed={chart.active===r.code}
        onClick={()=>setFocus(chart.active===r.code?"":r.code)}
@@ -141,3 +147,4 @@ export default function ComparePage(){
   {!visible.length&&status==="ready"&&<p>No matching indicators for this selection. Add an economy or select another category.</p>}
  </main>
 }
+
