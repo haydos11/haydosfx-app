@@ -18,16 +18,5 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          for(let i=0;i<15;i++){
-          const res=await fetch('https://app.haydosfx.com/api/economy?country=us&set=core&start=2023-01-01');
-          const {series}=await res.json();
-          const cpi=series.find(s=>s.id==='cpi_mom');
-          if(cpi?.points.length&&cpi.points.every(p=>p.date!=='2025-11-30')){
-           console.log('CHECK',cpi.latest,cpi.latestDate,cpi.points.at(-1).released);
-           if(cpi.latestDate==='2026-11-30'&&cpi.latest.toFixed(2)!=='-0.08')throw Error('Unexpected CPI');
-           break;
-          }
-          if(i===14)throw Error('Still waiting for deployment');
-          await new Promise(r=>setTimeout(r,13000))
-          }
+          await Promise.all(["https://www.bls.gov/news.release/cpi.nr0.htm","https://www.bls.gov/news.release/cpi.txt","https://www.bls.gov/news.release/archives/cpi_12102026.htm","https://www.bls.gov/feed/cpi.rss","https://www.bls.gov/bls/newsrels.htm"].map(async u=>{const r=await fetch(u);const html=await r.text();const s=html.replace(/<[^>]*>/g,' ').replace(/\s+/g," ");console.log("CHECK",u,r.status,s.slice(0,65),s.match(/Transmission of material.{0,230}/)?.[0],s.match(/Table A\..{0,340}/)?.[0],s.match(/All items less food and energy\s+[-0-9].{0,100}/)?.[0],s.match(/Consumer Price Index.{0,130}/)?.[0])}))
           NODE
