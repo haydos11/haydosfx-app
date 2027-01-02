@@ -77,7 +77,7 @@ export function describe(s:Source,now=Date.now()){
   const ukRolling=/^uk-(unemployment|average-earnings)/.test(s.id);
   const shortMonth=(i:number)=>new Date(Date.UTC(y,i,1)).toLocaleDateString("en-GB",{timeZone:"UTC",month:"short",year:"numeric"});
   const period=q?"Q"+(Math.floor(m/3)+1)+" "+y:ukRolling?shortMonth(m-1)+" – "+shortMonth(m+1):month(d);
-  if(s.provider?.startsWith("FRED · ")){
+  if(s.provider?.startsWith("FRED · ")||s.provider?.startsWith("BLS · ")){
     const weekly=f==="weekly";
     const end=weekly?Date.parse(d):Date.UTC(y,q?Math.floor(m/3)*3+3:m+1,1);
     const lag=weekly?(s.id==="claims_continuing"?15:9):q?95:/jolts|michigan|umich/.test(s.id)?65:50;

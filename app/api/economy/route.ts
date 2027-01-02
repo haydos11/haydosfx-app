@@ -1,6 +1,7 @@
 // app/api/economy/route.ts
 
 import { NextRequest, NextResponse } from "next/server";
+import { blsCpi } from "@/lib/economy/us-cpi";
 import { COUNTRY_SETS } from "@/lib/economy/series";
 import { fetchFredSeries, fredPublication } from "@/lib/economy/fred";
 import { transformSeries } from "@/lib/economy/transforms";
@@ -66,20 +67,37 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Missing FRED_API_KEY" }, { status: 500 });
   }
 
+  const usCore=country==="us"&&setName==="core";
+  const bulletin=usCore?blsCpi():Promise.resolve([]);
   const publications=new Map<string,ReturnType<typeof fredPublication>>();
   const results = await Promise.allSettled(
     defs.map(async (def): Promise<EconomySeriesOut> => {
-      const raw = await fetchFredSeries(def.id, start, end, apiKey);
+
       // A missing CPI observation must not turn a two-month move into a monthly change.
       const exactCpi = country==="us" && ["CPIAUCSL","CPIAUCNS","CPILFESL","CPILFENS"].includes(def.id);
+      const key=def.slug??"";
+      const print=exactCpi&&usCore?(await bulletin).find(p=>
+        p.released<=end&&p.period+"-01">=start&&Number.isFinite(p.values[key])):undefined;
+      const raw=await fetchFredSeries(def.id,start,end,apiKey).catch(error=>{
+        if(!print)throw error;
+        return [];
+      });
       const data = transformSeries(raw, def.transform, exactCpi);
+      const lastMonth=data.at(-1)?.date.slice(0,7)??"";
+      const official=print&&print.period>=lastMonth?print:undefined;
+      if(official){
+        const point={date:new Date(Date.UTC(Number(official.period.slice(0,4)),Number(official.period.slice(5)),0)).toISOString().slice(0,10),
+          value:official.values[key],released:official.released};
+        if(lastMonth===official.period)data.pop();
+        data.push(point);
+      }
       const latest = data[data.length - 1] ?? null;
 
       const frequency=["DFEDTARU","DGS2","DGS10","T5YIE"].includes(def.id)?"daily":
         ["ICSA","CCSA"].includes(def.id)?"weekly":
         ["GDPC1","ECIALLCIV","A191RL1Q225SBEA"].includes(def.id)?"quarterly":"monthly";
       const native=raw.at(-1);
-      if(country==="us"&&setName==="core"&&latest&&native&&frequency!=="daily"&&
+      if(!official&&usCore&&latest&&native&&frequency!=="daily"&&
           native.date.slice(0,7)===latest.date.slice(0,7)){
         const key=def.id+"/"+native.date;
         const pending=publications.get(key)??fredPublication(def.id,native.date,apiKey).catch(()=>({}));
@@ -87,14 +105,15 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         Object.assign(latest,await pending);
       }
       const metadata=country==="us"&&setName==="core"?{
-        frequency,provider:"FRED · "+def.id+(frequency==="daily"?"":" · ALFRED release history")
+        frequency,provider:official?"BLS · "+(official.saved?"archived release":"official release")+(data.length>1?" · FRED history":""):
+          "FRED · "+def.id+(exactCpi?" · calculated fallback":"")+(frequency==="daily"?"":" · ALFRED release history")
       }:{};
       return {
         ...metadata,
         id: def.slug ?? def.id,
         label: def.label,
         units: def.units ?? "level",
-        decimals: def.decimals ?? 2,
+        decimals: usCore&&exactCpi?1:(def.decimals ?? 2),
         latest: latest?.value ?? null,
         latestDate: latest?.date ?? null,
         points: data,
