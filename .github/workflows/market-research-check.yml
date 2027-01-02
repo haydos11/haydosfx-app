@@ -18,5 +18,15 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          for(const url of ["https://www.bls.gov/feed/cpi.rss","https://www.bls.gov/feed/bls_latest.rss"]){let r=await fetch(url);const s=await r.text();console.log("CHECK",url,r.status,s.replace(/\s+/g,' ').slice(0,2200),s.replace(/\s+/g,' ').match(/.{0,125}(?:CPI-U|consumer price index for all urban|CPI for All Urban).{0,280}/gi)?.slice(0,4))}
+          for(let i=0;i<18;i++){
+            const res=await fetch('https://app.haydosfx.com/api/economy?country=us&set=core&start=2023-01-01')
+            const rows=(await res.json()).series.filter(s=>s.id.includes("cpi_"))
+            if(rows.some(s=>s.provider?.startsWith("BLS"))){
+              for(const s of rows)console.log("CHECK",s.id,s.provider,s.latestDate,s.latest,s.decimals,s.points.at(-1)?.released)
+              if(rows.length!==4||rows.some(s=>!s.provider.startsWith("BLS")||s.decimals!==1||s.points.at(-1)?.released!=="2026-12-10"||s.latest!==({cpi_mom:-0.1,cpi_yoy:3.7,core_cpi_mom:0.2,core_cpi_yoy:2.9})[s.id]))process.exitCode=1
+              break
+            }
+            if(i===17)throw Error("BLS labels not available")
+            await new Promise(resolve=>setTimeout(resolve,12000))
+          }
           NODE
