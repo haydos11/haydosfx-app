@@ -18,8 +18,7 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          for(const key of ['GBR+NZL+CAN+JPN+CHE+AUS+EA20+EA21+USA.M.......','GBR.M.......','GBR+NZL+CAN+JPN+CHE+AUS+EA20+EA21+USA.M.BCICP+CCICP+LI......']){
-          let r=await fetch('https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/'+key+'?startPeriod=2026-08&format=csvfile',{signal:AbortSignal.timeout(25000)});let s=await r.text();console.log('CHECK',r.status,s.length,JSON.stringify(s.split('\n').slice(0,4)),[...new Set(s.split('\n').map(l=>l.split(',').slice(4,7).join(':')))].join('/').slice(0,1200));}
-          for(const [unit,adj] of [['PCH_PRE','NSA'],['PCH_SM','NSA']]){
-          let url='https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/sts_inppd_m?indic_bt=PRC_PRR_DOM&unit='+unit+'&nace_r2=B-D&s_adj='+adj+'&geo=EA21&sinceTimePeriod=2026-09';let r=await fetch(url);let s=await r.text();console.log('CHECK',unit,s.slice(0,400))}
+          await Promise.allSettled(['https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/GBR.M.BCICP...AA...H?format=csvfilewithlabels','https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,4.1/GBR.M.BCICP...AA...H?startPeriod=2024-01&format=csvfile','https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI/GBR.M.BCICP...AA...H?startPeriod=2020-01&format=csvfile','https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/GBR.M.BCICP...AA...H?startPeriod=2020-01','https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/ei_bsin_m_r2?geo=EA21&sinceTimePeriod=2026-11','https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/ei_bsse_m_r2?geo=EA21&sinceTimePeriod=2026-11',...['GBRPRMNTO01GYSAM','CANPRMNTO01GYSAM','JPNPRMNTO01GYSAM','NZLPRMNTO01GYSAM','CHEPRMNTO01GYSAM','AUSPRMNTO01GYSAM','GACDFSA066MSFRBPHI','RSAFS','TOTALSA','PRMNTO01GBM661S','PRMNTO01CAM661S'].map(c=>'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+c)].map(async u=>{
+          let r=await fetch(u,{signal:AbortSignal.timeout(25000)});let s=await r.text();console.log('CHECK',u,r.status,u.includes('eurostat')&&r.ok?JSON.stringify(JSON.parse(s).dimension).slice(0,1100):u.includes('fred')?JSON.stringify(s.slice(-56)):JSON.stringify(s.slice(0,300)+'...'+s.slice(-95)))
+          }))
           NODE
