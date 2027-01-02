@@ -44,6 +44,11 @@ jobs:
             }
             const data=await res.json();
             const rows=data.series||[];
+            if(country==="gb"){
+              const c=rows.find(s=>s.id==="uk-claimant-count-change");
+              console.log("CHECK claimant",c?.latestDate,c?.latest,c?.points?.at(-1)?.released);
+              if(!c||c.latestDate<"2026-11-01")process.exitCode=1;
+            }
             const official=rows.filter(s=>s.refreshedAt&&s.provider&&s.points?.length);
             console.log("CHECK coverage",country,rows.map(s=>s.id).join(","));
             console.log("CHECK",country,official.length,"official",rows.filter(s=>!s.refreshedAt).map(s=>s.id).join(","));
@@ -68,4 +73,9 @@ jobs:
           console.log("CHECK coverage US",ids.join(","));
           console.log("CHECK US",us.status,data.meta?.source,ids.includes("philly_manufacturing"),ids.includes("retail_nominal_mom"));
           if(!us.ok||data.meta?.source!=="fred"||ids.some(id=>id.startsWith("ism_"))||!ids.includes("philly_manufacturing")||!ids.includes("retail_nominal_mom"))process.exitCode=1;
+          const comparison=await fetch("https://app.haydosfx.com/api/economy/yields?a=GBP&b=USD");
+          const result=await comparison.json();
+          console.log("CHECK policy",result.rates?.map(r=>r.fx+"/"+r.date+"/"+r.changes.join(",")).join(" "));
+          console.log("CHECK spreads",result.monthly?.length,result.daily?.length,result.trade?.length);
+          if(!comparison.ok||result.rates?.length!==8||!result.monthly?.length||!result.daily?.length)process.exitCode=1;
           NODE
