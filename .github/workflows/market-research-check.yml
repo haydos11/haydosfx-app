@@ -18,15 +18,12 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          import {bisValues,csvLine} from "./lib/economy/bis.ts"
-          for (const t of ["CBPOL","LONG_CPI"])for(const c of ["au","ch","jp","nz"]){try{let p=await bisValues(t,c);console.log("CHECK",t,c,p.length,JSON.stringify(p.at(-1)))}catch(e){console.log("CHECK",e.message)}}
-          for(let id of ["g1","g4","h3","h5","h1","i1","g1-monthly","g1.1","g6","g5"]){
-          const r=await fetch('https://www.rba.gov.au/statistics/tables/csv/'+id+'-data.csv');if(!r.ok)continue;
-          let lines=(await r.text()).split(/\r?\n/).filter(l=>l.trim()).map(csvLine);
-          const series=lines.find(l=>l[0]?.toLowerCase().includes("series id"));
-          const title=lines.find(l=>l[0]?.toLowerCase()==="title")??lines[1];
-          if(!series){console.log('CHECK',id,lines.slice(0,12).map(l=>l.slice(0,2).join('=')).join('|'));continue}
-          for(let i=1;i<series.length;i++){
-          const l=lines.findLast(l=>l[i]&&l[i]!==".."&&Number.isFinite(Number(l[i])));console.log("META",id,series[i],title[i],l?.[0],l?.[i])}}
+          async function see(id,url,fn=t=>t.slice(0,310).replaceAll('\n',' ')){
+           try{const r=await fetch(url,{signal:AbortSignal.timeout(20000),headers:{"User-Agent":"HaydosFX Economic dashboard (https://app.haydosfx.com)","Accept":"*/*"}});const t=await r.text();console.log("CHECK",id,r.status,r.ok?fn(t):t.slice(0,110).replaceAll('\n',' '))}catch(e){console.log("CHECK",id,e.message)}}
+          
+          import {csvLine} from "./lib/economy/bis.ts"
+          for(const id of ['g4','h4','h8','h7','g1','g5','g6','i1','i3','f1','d1','h3'])await see(id,'https://www.rba.gov.au/statistics/tables/csv/'+id+'-data.csv',t=>{const a=t.split(/\r?\n/).map(csvLine);let codes=a.find(l=>/series id/i.test(l[0])),title=a.find(l=>/^title$/i.test(l[0]));if(!codes||!title)return '';codes.forEach((s,i)=>{if(i&&(/wage|balance|cash rate target|trimmed|household spending|private sector credit|inflation/i.test(title[i])||id==='g4'))console.log('META',id,s,title[i],a.findLast(l=>l[i]&&Number.isFinite(Number(l[i])))?.[0])});return ''})
+          for(const id of ['SLRTTO01NZQ657S','NAEXKP01NZQ661S','PRINTO01CHQ659S','JPNPRINTO01GYSAM','JPNSLRTTO01GPSAM','CHEPRMNTO01GYSAQ','NZLNAEXKP01GYSAQ','SLRTTO01AUM657S','AUSWPI','NAEXKP01NZQ659S','XTNTVA01NZM664N','XTNTVA01JPM664S','XTNTVA01CHM664S','XTNTVA01AUM664S','SNBFORCURPOS'])await see(id,'https://fred.stlouisfed.org/graph/fredgraph.csv?id='+id,t=>t.trim().split('\n').at(-1))
+          await see('nz','https://www.stats.govt.nz/information-releases/gross-domestic-product-september-2026-quarter/',t=>JSON.stringify(t.match(/href="[^"]+\.csv[^"]*"/gi)).slice(0,480))
           NODE
 
