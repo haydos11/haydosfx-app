@@ -1,0 +1,24 @@
+name: Check COT strength windows
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/cot-strength-check.yml"]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify all windows using the read-only COT status check
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$CRON_SECRET"
+          curl -fsS --max-time 60 --retry 1 -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            'https://app.haydosfx.com/api/cron/cot-draft?step=status&check=strength' |
+            jq -ec '. as $s | .windows[] | "CHECK \(.key) \(.from) to \(.to) · \(.count) currencies · matched \(.matched)", (.matched and .count == 8 and .to == $s.date)' > check.txt
+          cat check.txt
+          test "$(grep -c '^true$' check.txt)" = 3
