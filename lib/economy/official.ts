@@ -1,3 +1,4 @@
+import {additionalJobs} from "./external";
 // Provider dates are observation periods. They are never calendar release timestamps.
 type Point = { date: string; value: number };
 type Frequency = "daily" | "monthly" | "quarterly";
@@ -84,6 +85,7 @@ function ecb(slug:string,id:string){
 }
 type StatRow={object?:{vectorId:number;vectorDataPoint?:{refPer:string;value:number|null}[]}};
 const vectors:Record<number,[string,number?,number?][]> = {
+  52300157:[["housing-starts"]],
   1446859483:[["retail-sales-mom",1]],
   87008984:[["trade-balance"]],
   41690973:[["cpi-yoy",12],["cpi-mom",1]],
@@ -103,7 +105,7 @@ async function statcan(){
     if(!obj?.vectorDataPoint||!vectors[obj.vectorId])return [];
     const values=obj.vectorDataPoint.flatMap(p=>point(month(p.refPer),p.value));
     return vectors[obj.vectorId].map(([slug,lag,scale])=>series("ca-"+slug,"Statistics Canada · v"+obj.vectorId,
-      lag?change(values,lag,scale):slug==="trade-balance"?values.map(p=>({...p,value:Math.round(p.value*1e6)})):values,slug==="gdp-qoq"?"quarterly":"monthly"));
+      lag?change(values,lag,scale):["trade-balance","housing-starts"].includes(slug)?values.map(p=>({...p,value:Math.round(p.value*(slug==="housing-starts"?1000:1e6))})):values,slug==="gdp-qoq"?"quarterly":"monthly"));
   });
 }
 function boc(code:string,slug:string,lag?:number):Job{
@@ -116,6 +118,7 @@ function boc(code:string,slug:string,lag?:number):Job{
   };
 }
 const jobs:Record<string,Job[]>={
+  ...additionalJobs(change,series),
   uk:[
     ons("mm23","d7g7","cpi-yoy"),ons("mm23","dko8","core-cpi-yoy"),
     ons("mgdp","ecyx","gdp-mom"),ons("lms","mgsx","unemployment-rate"),

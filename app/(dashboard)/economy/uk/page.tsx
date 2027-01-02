@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { SeriesSource } from "@/components/economy/SeriesSource";
 import { EconCard } from "@/components/economy/EconCard";
 
 type Point = { date: string; value: number };
@@ -112,7 +113,7 @@ export default function UkEconomyPage() {
 
         if (!res.ok) throw new Error(await res.text());
 
-        const json: { series?: CardSeries[]; error?: string } = await res.json();
+        const json: { series?: CardSeries[]; error?: string; errors?: {error:string}[] } = await res.json();
 
         const rawSeries: CardSeries[] = json.series ?? [];
 
@@ -123,7 +124,7 @@ export default function UkEconomyPage() {
 
         if (!cancelled) {
           setEntries(trimmed);
-          setErr(null);
+          setErr(json.errors?.map(item=>item.error).join(" · ")||null);
         }
       } catch (e: unknown) {
         if (!cancelled) {
@@ -145,7 +146,7 @@ export default function UkEconomyPage() {
           <h1 className="text-2xl font-semibold text-white">UK Economy Snapshot</h1>
           <p className="mt-1 text-sm text-slate-400">
             Official figures show the period measured. Policy rates use the last observation each month.
-            Calendar figures show release dates.
+            CFTC figures show positioning dates. Calendar figures show release dates.
           </p>
         </div>
 
@@ -190,13 +191,7 @@ export default function UkEconomyPage() {
             points={s.points}
             showTrend={showTrend}
           />
-            <div className="px-2 text-xs text-slate-400">
-              {s.provider??"Calendar"} · {s.frequency==="release"?"released":s.frequency==="daily"?"observed":"period"} {s.latestDate}
-              {s.refreshedAt&&<span> · checked {s.refreshedAt.slice(0,10)}</span>}
-              {s.latestDate&&Date.now()-Date.parse(s.latestDate)>86400000*(s.frequency==="quarterly"?195:s.frequency==="monthly"?95:s.frequency==="daily"?10:45)
-                &&<span className="ml-2 text-amber-300">Older reading</span>}
-              {s.refreshedAt&&Date.now()-Date.parse(s.refreshedAt)>86400000&&<span className="ml-2 text-amber-300">Refresh overdue</span>}
-            </div>
+            <SeriesSource series={s} />
           </div>
         ))}
       </div>

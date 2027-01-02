@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { SeriesSource } from "@/components/economy/SeriesSource";
 import { EconCard } from "@/components/economy/EconCard";
 
 type Point = { date: string; value: number };
 
 type CardSeries = {
+  provider?:string;
+  frequency?:string;
+  refreshedAt?:string;
   slug?: string;
   preferred?: boolean;
   id: string;
@@ -102,7 +106,7 @@ export default function JpEconomyPage() {
 
         if (!res.ok) throw new Error(await res.text());
 
-        const json: { series?: CardSeries[]; error?: string } = await res.json();
+        const json: { series?: CardSeries[]; error?: string; errors?: {error:string}[] } = await res.json();
 
         const rawSeries: CardSeries[] = json.series ?? [];
 
@@ -113,7 +117,7 @@ export default function JpEconomyPage() {
 
         if (!cancelled) {
           setEntries(trimmed);
-          setErr(null);
+          setErr(json.errors?.map(item=>item.error).join(" · ")||null);
         }
       } catch (e: unknown) {
         if (!cancelled) {
@@ -134,8 +138,8 @@ export default function JpEconomyPage() {
         <div>
           <h1 className="text-2xl font-semibold text-white">Japan Economy Snapshot</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Trial snapshot built from calendar history for key Japan inflation,
-            growth, labour, policy and positioning indicators.
+            Official figures show the period measured. Policy rates use the last observation each month.
+            CFTC figures show positioning dates. Calendar figures show release dates.
           </p>
         </div>
 
@@ -169,9 +173,9 @@ export default function JpEconomyPage() {
       {err && <div className="text-red-400">{err}</div>}
 
       <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4">
-        {entries.map((s, idx) => (
-          <EconCard
-            key={`${s.slug ?? s.id}:${range}:${idx}`}
+        {entries.map((s) => (
+          <div className="min-w-0 space-y-1" key={s.id+range}>
+            <EconCard
             title={s.label}
             latest={s.latest}
             latestDate={s.latestDate}
@@ -180,6 +184,8 @@ export default function JpEconomyPage() {
             points={s.points}
             showTrend={showTrend}
           />
+            <SeriesSource series={s} />
+          </div>
         ))}
       </div>
     </div>

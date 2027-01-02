@@ -42,7 +42,7 @@ async function handleCalendarCountry(
           {
             error: "All UK series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "official + calendar" },
+            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
           },
           { status: 502 }
         );
@@ -51,19 +51,19 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "official + calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       });
     }
 
     if (country === "au") {
-      const { series, errors } = await getAuCalendarSeries({ start, setName });
+      const { series, errors } = await getAuCalendarSeries({ start, end, setName });
 
       if (series.length === 0) {
         return NextResponse.json(
           {
             error: "All AU calendar series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "calendar" },
+            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
           },
           { status: 502 }
         );
@@ -72,7 +72,7 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       });
     }
 
@@ -84,7 +84,7 @@ async function handleCalendarCountry(
           {
             error: "All EU series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "official + calendar" },
+            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
           },
           { status: 502 }
         );
@@ -93,19 +93,19 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "official + calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       });
     }
 
     if (country === "jp") {
-      const { series, errors } = await getJpCalendarSeries({ start, setName });
+      const { series, errors } = await getJpCalendarSeries({ start, end, setName });
 
       if (series.length === 0) {
         return NextResponse.json(
           {
             error: "All JP calendar series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "calendar" },
+            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
           },
           { status: 502 }
         );
@@ -114,7 +114,7 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       });
     }
 
@@ -126,7 +126,7 @@ async function handleCalendarCountry(
           {
             error: "All CA series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "official + calendar" },
+            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
           },
           { status: 502 }
         );
@@ -135,19 +135,19 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "official + calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       });
     }
 
     if (country === "ch" || country === "chf") {
-      const { series, errors } = await getChCalendarSeries({ start, setName });
+      const { series, errors } = await getChCalendarSeries({ start, end, setName });
 
       if (series.length === 0) {
         return NextResponse.json(
           {
             error: "All CH calendar series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "calendar" },
+            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
           },
           { status: 502 }
         );
@@ -156,19 +156,19 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       });
     }
 
     if (country === "nz" || country === "nzd") {
-      const { series, errors } = await getNzCalendarSeries({ start, setName });
+      const { series, errors } = await getNzCalendarSeries({ start, end, setName });
 
       if (series.length === 0) {
         return NextResponse.json(
           {
             error: "All NZ calendar series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "calendar" },
+            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
           },
           { status: 502 }
         );
@@ -177,7 +177,7 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       });
     }
 
@@ -191,7 +191,7 @@ async function handleCalendarCountry(
     return NextResponse.json(
       {
         error: err instanceof Error ? err.message : `${label} calendar fetch failed`,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
       },
       { status: 500 }
     );
