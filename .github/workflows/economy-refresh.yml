@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           test -n "$CRON_SECRET"
           failed=0
-          if ! curl -fsS --retry 2 --max-time 22 https://www.bls.gov/feed/cpi.rss -o "$RUNNER_TEMP/cpi.xml" || ! curl -fsS --max-time 45 \
+          if ! node --input-type=module -e 'const r=await fetch("https://www.bls.gov/feed/cpi.rss",{signal:AbortSignal.timeout(20000)}); if(!r.ok)throw Error("BLS feed "+r.status);process.stdout.write(await r.text())' > "$RUNNER_TEMP/cpi.xml"  || ! curl -fsS --max-time 45 \
             -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/xml" \
             --data-binary "@$RUNNER_TEMP/cpi.xml" "https://app.haydosfx.com/api/cron/economy?country=us" | jq -er '"CHECK US bulletin \(.released) \(.updated) updates", .ok'; then
             failed=1
