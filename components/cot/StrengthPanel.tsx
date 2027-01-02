@@ -23,6 +23,7 @@ export default function StrengthPanel({rows}:{rows:Row[]}){
    <div className="flex gap-1">{(["prior","week","month"] as const).map(k=><button type="button" key={k} aria-pressed={key===k} onClick={()=>setKey(k)}
      className={"rounded-lg px-3 py-2 text-xs "+(key===k?"bg-violet-500/25 text-violet-200":"bg-white/5 text-slate-300")}>
      {k==="prior"?"Prior report":k==="week"?"7 days":"28 days"}</button>)}</div>
+  </div>
   {!matched?<p className="mt-4 text-amber-200">No complete 28-pair comparison for these dates. Try another window.</p>:
   <div className="mt-4 grid gap-2 lg:grid-cols-2">
    {lines.map(s=><div key={s.code} className="rounded-lg border border-white/10 bg-black/20 p-3">
