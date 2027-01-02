@@ -41,5 +41,5 @@ jobs:
           let u="https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peoplenotinwork/outofworkbenefits/datasets/claimantcountcla01/current/cla01dec2026.xlsx",z=Buffer.from(await(await fetch(u)).arrayBuffer());
           console.log("CHECK",xml(z,"xl/workbook.xml").match(/<sheet .+?\/>/g)?.slice(0,12));
           let strings=[...xml(z,"xl/sharedStrings.xml").matchAll(/<si>(.*?)<\/si>/gs)].map(m=>m[1].replace(/<[^>]*>/g,''));
-          let s=xml(z,"xl/worksheets/sheet4.xml");console.log("CHECK",s.length,s.slice(-1700));console.log("CHECK",strings.filter(s=>/People:|November 2026|January 19|^BC|adjusted/i.test(s)).slice(0,26).join('|'));console.log("CHECK",s.split('</row>').slice(4,8).join('').slice(0,1700))
+          let s=xml(z,"xl/worksheets/sheet4.xml");let ss=[...xml(z,"xl/sharedStrings.xml").matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map(m=>m[1].replace(/<[^>]+>/g,"").trim());console.log("CHECK",ss[42],ss[1093],ss[1106],ss[1765],ss.filter(s=>s.includes('2026')).slice(-10).join('|'));console.log("CHECK",s.split('</row>').slice(-5).map(l=>l.slice(0,185)).join('|'))
           NODE
