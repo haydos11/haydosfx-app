@@ -1,0 +1,51 @@
+name: Official economy refresh
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/economy-refresh.yml"]
+  schedule:
+    - cron: "23 0,4,8,12,16,20 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: official-economy-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - name: Update all three economies and report coverage
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CRON_SECRET"
+          failed=0
+          for country in uk eu ca; do
+            if ! curl -sS --fail-with-body --retry 1 --retry-delay 12 --max-time 95 -X POST \
+              -H "Authorization: Bearer $CRON_SECRET" \
+              "https://app.haydosfx.com/api/cron/economy?country=$country" | jq -er '"CHECK \(.country) \(.updated) updates \(.errors)", .ok'; then
+              failed=1
+            fi
+          done
+          exit "$failed"
+      - name: Verify initial dashboard coverage
+        if: github.event_name == 'push'
+        run: |
+          node --input-type=module <<'NODE'
+          for(const [country,expected] of [["gb",8],["eu",9],["ca",9]]){
+            const res=await fetch("https://app.haydosfx.com/api/economy?set=core&country="+country+"&start=2022-01-01",{redirect:"manual"});
+            if([301,302,303,307,308,401,403].includes(res.status)){
+              console.log("CHECK",country,"login required");
+              continue;
+            }
+            const data=await res.json();
+            const rows=data.series||[];
+            const official=rows.filter(s=>s.refreshedAt&&s.provider&&s.points?.length);
+            console.log("CHECK",country,official.length,"official",rows.filter(s=>!s.refreshedAt).map(s=>s.id).join(","));
+            if(!res.ok || official.length!==expected)process.exitCode=1;
+          }
+          NODE
