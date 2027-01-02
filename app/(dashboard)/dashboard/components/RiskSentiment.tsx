@@ -1,656 +1,103 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import type { dashboardRisk } from "@/lib/market-research/dashboard";
 
-type SnapshotComponent = {
-  score: number;
-  latestChange: number | null;
-  hourChange: number | null;
-  rolling2hChange?: number | null;
-  rolling4hChange?: number | null;
-  previousDaySameTimeChange?: number | null;
-  londonChange: number | null;
-  sessionChange: number | null;
-  direction: "risk_on" | "risk_off" | "neutral";
+type Reading = ReturnType<typeof dashboardRisk>;
+const labels: Record<string,string> = {
+  strong_risk_on:"Strong risk-on", mild_risk_on:"Risk-on",
+  strong_risk_off:"Strong risk-off", mild_risk_off:"Risk-off",
+  quiet:"Muted moves", divergent:"Conflicting moves",
 };
+const tone = (side:string) => side.includes("risk_on") ? "text-emerald-300"
+  : side.includes("risk_off") ? "text-rose-300" : "text-slate-300";
+const pct = (v:number|null) => v==null ? "—" : (v>0?"+":"")+v.toFixed(2)+"%";
 
-type Snapshot = {
-  ts: string;
-  regime: string;
-  score: number;
-  breadth: number;
-  improving: boolean;
-  degrading: boolean;
-  confidence: number;
-  previous_score_change: number | null;
-  london_change_score: number | null;
-  session_change_score: number | null;
-  previous_day_same_time_score_change?: number | null;
-  rolling_2h_score_change?: number | null;
-  rolling_4h_score_change?: number | null;
-  summary_text: string;
-  components: Record<string, SnapshotComponent>;
-};
-
-type PriceRow = {
-  ts: string;
-  asset_code: string;
-  asset_name: string;
-  asset_class: string;
-  price: number;
-  prev_15m_change_pct: number | null;
-  hour_change_pct: number | null;
-  rolling_2h_change_pct?: number | null;
-  rolling_4h_change_pct?: number | null;
-  previous_day_same_time_change_pct?: number | null;
-  london_change_pct: number | null;
-  session_change_pct: number | null;
-};
-
-type HistoryRow = {
-  ts: string;
-  score: number;
-  regime: string;
-  breadth: number;
-};
-
-type ApiResponse = {
-  ok: boolean;
-  snapshot: Snapshot | null;
-  prices: PriceRow[];
-  history: HistoryRow[];
-  error?: string;
-};
-
-type LadderRow = {
-  code: string;
-  name: string;
-  shortClass: string;
-  assetClass: string;
-  score: number;
-  normalized: number; // 0..100
-  direction: "risk_on" | "risk_off" | "neutral";
-  latest: number | null;
-  hour: number | null;
-  london: number | null;
-  session: number | null;
-};
-
-function fmtPct(value: number | null | undefined, digits = 2) {
-  if (value == null || Number.isNaN(value)) return "—";
-  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}%`;
-}
-
-function fmtNum(value: number | null | undefined, digits = 2) {
-  if (value == null || Number.isNaN(value)) return "—";
-  return `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
-}
-
-function countdownToNextQuarterHour(nowMs: number) {
-  if (!nowMs) return "—";
-  const intervalMs = 15 * 60 * 1000;
-  const next = Math.ceil(nowMs / intervalMs) * intervalMs;
-  const diff = Math.max(0, next - nowMs);
-  const mins = Math.floor(diff / 60000);
-  const secs = Math.floor((diff % 60000) / 1000);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
-
-function labelRegime(regime: string | undefined) {
-  switch (regime) {
-    case "strong_risk_on":
-      return "Strong Risk On";
-    case "mild_risk_on":
-      return "Risk On";
-    case "strong_risk_off":
-      return "Strong Risk Off";
-    case "mild_risk_off":
-      return "Risk Off";
-    default:
-      return "Mixed";
-  }
-}
-
-function regimeClasses(regime: string | undefined) {
-  switch (regime) {
-    case "strong_risk_on":
-      return "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/25";
-    case "mild_risk_on":
-      return "bg-emerald-500/10 text-emerald-200 ring-1 ring-emerald-500/20";
-    case "strong_risk_off":
-      return "bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/25";
-    case "mild_risk_off":
-      return "bg-rose-500/10 text-rose-200 ring-1 ring-rose-500/20";
-    default:
-      return "bg-slate-500/10 text-slate-200 ring-1 ring-white/10";
-  }
-}
-
-function confidenceLabel(confidence: number) {
-  if (confidence >= 0.7) return "High";
-  if (confidence >= 0.4) return "Medium";
-  return "Low";
-}
-
-function readableAssetName(code: string, assetName: string) {
-  const map: Record<string, string> = {
-    AUDJPY: "AUDJPY",
-    EURCHF: "EURCHF",
-    USDJPY: "USDJPY",
-    SPY: "SPX500",
-    QQQ: "NAS100",
-    VIX: "VIX",
-    TLT: "Long Bonds",
-    COPPER: "Copper",
-    XAUUSD: "Gold",
-    WTI: "WTI",
-    US10Y: "US 10Y",
-    US2Y: "US 2Y",
-    JP225: "JPN225",
-    GER40: "GER40",
-    FRA40: "FRA40",
-  };
-
-  return map[code] ?? assetName;
-}
-
-function shortClass(assetClass: string) {
-  switch (assetClass) {
-    case "equity":
-      return "Equity";
-    case "fx":
-      return "FX";
-    case "bond":
-      return "Bond";
-    case "rates":
-      return "Rates";
-    case "commodity":
-      return "Commodity";
-    case "volatility":
-      return "Vol";
-    default:
-      return assetClass;
-  }
-}
-
-function summarizeMove(snapshot: Snapshot) {
-  const regime = labelRegime(snapshot.regime);
-  const state = snapshot.improving
-    ? "improving"
-    : snapshot.degrading
-    ? "softening"
-    : "holding steady";
-
-  return `${regime} tone, currently ${state}.`;
-}
-
-function buildMeaning(snapshot: Snapshot) {
-  const breadthPct = Math.round(snapshot.breadth * 100);
-
-  if (snapshot.regime === "strong_risk_on" || snapshot.regime === "mild_risk_on") {
-    return `Markets are leaning pro-risk. Breadth is ${breadthPct}%, so the tone is constructive, but it still needs broad follow-through to stay clean.`;
-  }
-
-  if (snapshot.regime === "strong_risk_off" || snapshot.regime === "mild_risk_off") {
-    return `Markets are leaning defensive. Breadth is ${breadthPct}%, so safer assets have a better backdrop unless risk markets reassert themselves.`;
-  }
-
-  return `Cross-asset signals are mixed. Some assets are supportive, others are pushing back, so this is not a clean one-way regime yet.`;
-}
-
-function buildTradeTake(snapshot: Snapshot) {
-  if (snapshot.regime === "strong_risk_on") {
-    return snapshot.improving
-      ? "Trade bias: favour selective pro-risk continuation setups."
-      : "Trade bias: still pro-risk, but momentum is cooling. Avoid late chasing.";
-  }
-
-  if (snapshot.regime === "mild_risk_on") {
-    return "Trade bias: mild support for pro-risk trades, but keep expectations modest.";
-  }
-
-  if (snapshot.regime === "strong_risk_off") {
-    return snapshot.improving
-      ? "Trade bias: favour defensive setups and avoid forcing high-beta ideas."
-      : "Trade bias: defensive tone remains, but acceleration is fading.";
-  }
-
-  if (snapshot.regime === "mild_risk_off") {
-    return "Trade bias: mild defensive edge. Stay selective and flexible.";
-  }
-
-  return "Trade bias: mixed tape. Best to stay selective until alignment improves.";
-}
-
-function buildLadderRows(
-  prices: PriceRow[],
-  components: Record<string, SnapshotComponent>
-): LadderRow[] {
-  const rows = prices.map((row) => {
-    const component = components[row.asset_code];
-    const score = component?.score ?? 0;
-    const normalized = Math.max(0, Math.min(100, 50 + score * 25));
-
-    return {
-      code: row.asset_code,
-      name: readableAssetName(row.asset_code, row.asset_name),
-      shortClass: shortClass(row.asset_class),
-      assetClass: row.asset_class,
-      score,
-      normalized,
-      direction: component?.direction ?? "neutral",
-      latest: row.prev_15m_change_pct,
-      hour: row.hour_change_pct,
-      london: row.london_change_pct,
-      session: row.session_change_pct,
-    };
-  });
-
-  return rows.sort((a, b) => b.normalized - a.normalized);
-}
-
-function dotTone(direction: "risk_on" | "risk_off" | "neutral") {
-  if (direction === "risk_on") return "bg-emerald-300 border-emerald-200";
-  if (direction === "risk_off") return "bg-rose-300 border-rose-200";
-  return "bg-slate-300 border-slate-200";
-}
-
-function boxTone(value: string) {
-  if (value.startsWith("+")) return "text-emerald-300";
-  if (value.startsWith("-")) return "text-rose-300";
-  return "text-slate-300";
-}
-
-export default function RiskSentiment() {
-  const [data, setData] = useState<ApiResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [nowMs, setNowMs] = useState(0);
-
-  useEffect(() => {
-    let mounted = true;
-
-    async function load() {
+export default function RiskSentiment(){
+  const [data,setData]=useState<Reading|null>(null);
+  const [retry,setRetry]=useState(0);
+  const [now,setNow]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    let timer:number;
+    async function refresh(){
       try {
-        const res = await fetch("/api/market-sentiment/latest", {
-          cache: "no-store",
-        });
-        const json: ApiResponse = await res.json();
-        if (mounted) setData(json);
+        const res=await fetch("/api/market-sentiment/dashboard",{cache:"no-store",signal:controller.signal});
+        const result:Reading=await res.json();
+        if(!controller.signal.aborted) setData(result);
       } catch {
-        if (mounted) {
-          setData({
-            ok: false,
-            snapshot: null,
-            prices: [],
-            history: [],
-            error: "Failed to load risk sentiment",
-          });
-        }
+        if(!controller.signal.aborted) setData({ok:false,error:"Could not refresh risk sentiment."});
       } finally {
-        if (mounted) setLoading(false);
+        if(!controller.signal.aborted){
+          setNow(Date.now());
+          timer=window.setTimeout(refresh,60000);
+        }
       }
     }
-
-    setNowMs(Date.now());
-    load();
-
-    const pollId = window.setInterval(load, 60_000);
-    const timerId = window.setInterval(() => setNowMs(Date.now()), 1000);
-
-    return () => {
-      mounted = false;
-      window.clearInterval(pollId);
-      window.clearInterval(timerId);
-    };
-  }, []);
-
-  const countdown = useMemo(() => countdownToNextQuarterHour(nowMs), [nowMs]);
-
-  const ladderRows = useMemo(() => {
-    return buildLadderRows(data?.prices ?? [], data?.snapshot?.components ?? {});
-  }, [data?.prices, data?.snapshot?.components]);
-
-  const topSupportive = useMemo(
-    () => ladderRows.filter((r) => r.direction === "risk_on").slice(0, 3).map((r) => r.name),
-    [ladderRows]
-  );
-
-  const topDefensive = useMemo(
-    () => ladderRows.filter((r) => r.direction === "risk_off").slice(0, 3).map((r) => r.name),
-    [ladderRows]
-  );
-
-  return (
-    <div className="rounded-[26px] border border-white/10 bg-[linear-gradient(180deg,rgba(16,18,24,0.98),rgba(10,12,18,0.98))] p-5 shadow-[0_18px_60px_rgba(0,0,0,0.35)]">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-[28px] font-semibold tracking-tight text-white">
-            Risk Sentiment
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Compact ladder view of whether markets are leaning risk-on, defensive, or mixed
-          </p>
-        </div>
-
-        <div className="text-right">
-          <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
-            Next data window
-          </div>
-          <div className="mt-1 text-2xl font-semibold text-slate-100">
-            {countdown}
-          </div>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="py-8 text-sm text-slate-400">Loading risk sentiment…</div>
-      ) : !data?.ok || !data?.snapshot ? (
-        <div className="py-8 text-sm text-red-400">
-          {data?.error ?? "No sentiment data yet"}
-        </div>
-      ) : (
-        <div className="space-y-5">
-          <div className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
-            <div className="space-y-4">
-              <div className="rounded-[22px] border border-white/10 bg-white/[0.03] p-4">
-                <div className="mb-4 flex flex-wrap items-center gap-3">
-                  <span
-                    className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${regimeClasses(
-                      data.snapshot.regime
-                    )}`}
-                  >
-                    {labelRegime(data.snapshot.regime)}
-                  </span>
-
-                  <span className="text-xs text-slate-400">
-                    Updated {new Date(data.snapshot.ts).toLocaleString()}
-                  </span>
-
-                  <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-slate-300">
-                    Confidence: {confidenceLabel(data.snapshot.confidence)}
-                  </span>
-                </div>
-
-                <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-                  <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                    Current signal
-                  </div>
-                  <p className="mt-2 text-xl font-semibold text-white">
-                    {summarizeMove(data.snapshot)}
-                  </p>
-                  <p className="mt-3 text-sm leading-7 text-slate-300">
-                    {buildMeaning(data.snapshot)}
-                  </p>
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <SignalBox
-                    label="Bias"
-                    value={labelRegime(data.snapshot.regime)}
-                    tone={
-                      data.snapshot.regime.includes("risk_on")
-                        ? "positive"
-                        : data.snapshot.regime.includes("risk_off")
-                        ? "negative"
-                        : "neutral"
-                    }
-                  />
-                  <SignalBox
-                    label="Breadth"
-                    value={`${Math.round(data.snapshot.breadth * 100)}%`}
-                    tone="neutral"
-                  />
-                  <SignalBox
-                    label="Since last update"
-                    value={fmtNum(data.snapshot.previous_score_change)}
-                    tone={
-                      (data.snapshot.previous_score_change ?? 0) >= 0
-                        ? "positive"
-                        : "negative"
-                    }
-                  />
-                  <SignalBox
-                    label="Since London"
-                    value={fmtNum(data.snapshot.london_change_score)}
-                    tone={
-                      (data.snapshot.london_change_score ?? 0) >= 0
-                        ? "positive"
-                        : "negative"
-                    }
-                  />
-                </div>
-
-                <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-4">
-                  <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                    Trade take
-                  </div>
-                  <p className="mt-2 text-sm leading-7 text-slate-200">
-                    {buildTradeTake(data.snapshot)}
-                  </p>
-                </div>
-
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
-                  <SummaryList
-                    title="Supporting"
-                    tone="positive"
-                    items={topSupportive}
-                  />
-                  <SummaryList
-                    title="Pushing back"
-                    tone="negative"
-                    items={topDefensive}
-                  />
-                </div>
-              </div>
+    refresh();
+    return ()=>{controller.abort();window.clearTimeout(timer)};
+  },[retry]);
+  const historical=data?.ok && (data.fallback || now-Date.parse(data.ts)>45*60000);
+  return <section className="min-w-0 rounded-[26px] border border-white/10 bg-[#101218] p-4 text-slate-100 sm:p-6">
+    <header className="mb-5 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-2xl font-semibold tracking-tight">Risk Sentiment</h2>
+      {data?.ok && <div className={historical?"text-sm text-amber-300":"text-sm text-slate-400"}>
+        {historical?"Last comparable hour":"As of"} · {new Date(data.ts).toLocaleString("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"UTC"})} UTC
+      </div>}
+    </header>
+    {!data ? <p role="status">Loading risk sentiment…</p> : !data.ok ?
+      <div className="text-sm text-amber-200">{data.error}
+        <button className="ml-3 rounded-lg bg-white/10 px-3 py-2" onClick={()=>{setData(null);setRetry(v=>v+1)}}>Retry</button>
+      </div> :
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="min-w-0 space-y-4">
+          {historical && <p className="rounded-lg bg-amber-400/10 p-3 text-sm text-amber-200">Historical reading. Recent prices do not cover enough markets for a fresh score.</p>}
+          <div className="rounded-2xl border border-white/10 bg-white/[.025] p-4">
+            <div className="text-xs uppercase tracking-wider text-slate-400">One-hour risk appetite</div>
+            <div className={"mt-2 flex flex-wrap items-baseline justify-between gap-2 text-2xl font-semibold "+tone(data.regime)}>
+              <h3>{labels[data.regime]??"Unavailable"}</h3>
+              <span>{data.score}<span className="text-sm text-slate-400"> / 100</span></span>
             </div>
-
-            <div className="rounded-[22px] border border-white/10 bg-white/[0.03] p-4">
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                    Risk ladder
-                  </div>
-                  <div className="mt-1 text-sm text-slate-300">
-                    Defensive on the left, pro-risk on the right
-                  </div>
-                </div>
-                <div className="text-right text-xs text-slate-400">
-                  {ladderRows.length} assets
-                </div>
-              </div>
-
-              <div className="overflow-hidden rounded-[20px] border border-white/10 bg-black/20">
-                <div className="grid grid-cols-[220px_minmax(0,1fr)] border-b border-white/10 bg-white/[0.03]">
-                  <div className="px-4 py-3 text-[11px] uppercase tracking-[0.18em] text-slate-500">
-                    Asset
-                  </div>
-                  <div className="px-4 py-3">
-                    <div className="relative h-6">
-                      <div className="absolute inset-y-1 left-0 w-[35%] rounded-full bg-rose-500/15" />
-                      <div className="absolute inset-y-1 left-[35%] w-[30%] rounded-full bg-slate-500/10" />
-                      <div className="absolute inset-y-1 right-0 w-[35%] rounded-full bg-emerald-500/15" />
-                      <div className="absolute left-0 top-0 text-[10px] uppercase tracking-[0.14em] text-rose-300">
-                        Defensive
-                      </div>
-                      <div className="absolute left-1/2 top-0 -translate-x-1/2 text-[10px] uppercase tracking-[0.14em] text-slate-400">
-                        Neutral
-                      </div>
-                      <div className="absolute right-0 top-0 text-[10px] uppercase tracking-[0.14em] text-emerald-300">
-                        Pro Risk
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="divide-y divide-white/5">
-                  {ladderRows.map((row) => (
-                    <div
-                      key={row.code}
-                      className="grid grid-cols-[220px_minmax(0,1fr)] items-center"
-                    >
-                      <div className="px-4 py-3">
-                        <div className="text-sm font-semibold text-white">{row.name}</div>
-                        <div className="mt-1 text-[11px] uppercase tracking-[0.16em] text-slate-500">
-                          {row.code} · {row.shortClass}
-                        </div>
-                      </div>
-
-                      <div className="px-4 py-3">
-                        <div className="grid items-center gap-3 lg:grid-cols-[minmax(0,1fr)_260px]">
-                          <div className="relative h-10 rounded-full border border-white/10 bg-[linear-gradient(90deg,rgba(244,63,94,0.13)_0%,rgba(100,116,139,0.08)_50%,rgba(16,185,129,0.13)_100%)]">
-                            <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/10" />
-
-                            <div
-                              className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full border-2 shadow-[0_0_18px_rgba(255,255,255,0.15)] ${dotTone(
-                                row.direction
-                              )}`}
-                              style={{
-                                left: `calc(${row.normalized}% - 10px)`,
-                              }}
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-4 gap-2">
-                            <MiniValue label="15m" value={fmtPct(row.latest)} />
-                            <MiniValue label="1h" value={fmtPct(row.hour)} />
-                            <MiniValue label="London" value={fmtPct(row.london)} />
-                            <MiniValue label="Session" value={fmtPct(row.session)} />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                <LegendPill
-                  title="Defensive"
-                  description="Assets leaning against risk appetite"
-                  tone="negative"
-                />
-                <LegendPill
-                  title="Neutral"
-                  description="Little directional influence right now"
-                  tone="neutral"
-                />
-                <LegendPill
-                  title="Pro Risk"
-                  description="Assets supporting growth / beta"
-                  tone="positive"
-                />
-              </div>
+            <div className="relative my-4 h-2 rounded-full bg-gradient-to-r from-rose-400 via-slate-500 to-emerald-400">
+              <span className="absolute top-1/2 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" style={{left:data.score+"%"}}/>
             </div>
+            <p className="text-sm leading-6 text-slate-200">{data.summary}</p>
+            <dl className="mt-4 space-y-2 border-t border-white/10 pt-4 text-sm text-slate-400">
+              {[
+                ["15-minute score change",data.change==null?"—":(data.change>0?"+":"")+data.change.toFixed(1)+" pts"],
+                ["Groups leaning risk-on",data.breadth+"%"],
+                ["Model weight available",data.coverage+"%"]
+              ].map(([k,v])=><div key={k} className="flex justify-between gap-3"><dt>{k}</dt><dd className="text-white">{v}</dd></div>)}
+            </dl>
+          </div>
+          {data.context.length>0 && <details className="text-sm text-slate-400">
+            <summary className="cursor-pointer">Other markets · 1h moves excluded from score</summary>
+            <div className="mt-2 flex flex-wrap gap-3">{data.context.map(r=><span key={r.code}>{r.code} {pct(r.hour)}</span>)}</div>
+          </details>}
+          <details className="text-sm leading-6 text-slate-400">
+            <summary className="cursor-pointer">How the score works</summary>
+            <p className="mt-2">50 is neutral. Equities carry 40%, FX 25%, volatility 20% and copper 15%. Available groups are reweighted. A rising VIX pushes the score lower. The ladder shows each market’s influence alongside its actual price changes.</p>
+          </details>
+        </div>
+        <div className="min-w-0">
+          <h3 className="mb-3 font-semibold">Risk ladder</h3>
+          <div className="flex justify-between text-xs text-slate-400"><span>Defensive</span><span>Neutral</span><span>Pro-risk</span></div>
+          <div className="mt-2 divide-y divide-white/10">
+            {data.rows.map(r=><div key={r.code} className="py-3">
+              <div className="flex items-center gap-4">
+                <span className="w-16 shrink-0 text-sm font-medium">{r.code}</span>
+                <div className="relative mx-1 h-2 flex-1 rounded-full bg-gradient-to-r from-rose-500/40 via-slate-500/30 to-emerald-500/40">
+                  <span className="absolute left-1/2 h-2 w-px bg-white/40"/>
+                  <span aria-label={r.direction.replaceAll("_"," ")} className={"absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current "+tone(r.direction)} style={{left:r.position+"%"}}/>
+                </div>
+                <span className="w-20 text-right text-sm tabular-nums">{pct(r.hour)} <small>1h</small></span>
+              </div>
+              <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs tabular-nums text-slate-400">
+                <span>15m {pct(r.latest)}</span><span>London {pct(r.london)}</span><span>Session {pct(r.session)}</span>
+              </div>
+            </div>)}
           </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-function SignalBox({
-  label,
-  value,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string;
-  tone?: "neutral" | "positive" | "negative";
-}) {
-  const valueClass =
-    tone === "positive"
-      ? "text-emerald-300"
-      : tone === "negative"
-      ? "text-rose-300"
-      : "text-white";
-
-  return (
-    <div className="rounded-2xl border border-white/10 bg-black/20 p-3">
-      <div className="text-[11px] uppercase tracking-[0.16em] text-slate-500">
-        {label}
-      </div>
-      <div className={`mt-2 text-xl font-semibold ${valueClass}`}>{value}</div>
-    </div>
-  );
-}
-
-function SummaryList({
-  title,
-  items,
-  tone,
-}: {
-  title: string;
-  items: string[];
-  tone: "positive" | "negative";
-}) {
-  const wrapperClass =
-    tone === "positive"
-      ? "border-emerald-500/20 bg-emerald-500/8"
-      : "border-rose-500/20 bg-rose-500/8";
-
-  const titleClass =
-    tone === "positive" ? "text-emerald-300" : "text-rose-300";
-
-  return (
-    <div className={`rounded-2xl border p-3 ${wrapperClass}`}>
-      <div className={`text-[11px] uppercase tracking-[0.16em] ${titleClass}`}>
-        {title}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {items.length === 0 ? (
-          <span className="text-sm text-slate-400">None notable</span>
-        ) : (
-          items.map((item) => (
-            <span
-              key={item}
-              className="rounded-full border border-white/10 bg-black/20 px-3 py-1 text-sm text-white"
-            >
-              {item}
-            </span>
-          ))
-        )}
-      </div>
-    </div>
-  );
-}
-
-function MiniValue({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-xl bg-black/20 px-2 py-2">
-      <div className="text-[10px] uppercase tracking-[0.14em] text-slate-500">
-        {label}
-      </div>
-      <div className={`mt-1 text-sm font-medium ${boxTone(value)}`}>{value}</div>
-    </div>
-  );
-}
-
-function LegendPill({
-  title,
-  description,
-  tone,
-}: {
-  title: string;
-  description: string;
-  tone: "positive" | "negative" | "neutral";
-}) {
-  const toneClass =
-    tone === "positive"
-      ? "border-emerald-500/20 bg-emerald-500/8 text-emerald-200"
-      : tone === "negative"
-      ? "border-rose-500/20 bg-rose-500/8 text-rose-200"
-      : "border-white/10 bg-white/[0.03] text-slate-200";
-
-  return (
-    <div className={`rounded-2xl border p-3 ${toneClass}`}>
-      <div className="text-sm font-semibold">{title}</div>
-      <div className="mt-1 text-xs text-slate-300">{description}</div>
-    </div>
-  );
+      </div>}
+  </section>
 }
