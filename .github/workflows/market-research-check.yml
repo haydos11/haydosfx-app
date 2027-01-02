@@ -18,57 +18,17 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          import {inflateRawSync} from "node:zlib";
-          function xml(zip,name){
-            const end=zip.lastIndexOf(Buffer.from([80,75,5,6]));
-            if(end<0)throw Error("Missing directory");
-            let pos=zip.readUInt32LE(end+16);
-            while(pos<end&&zip.readUInt32LE(pos)===0x02014b50){
-              const length=zip.readUInt16LE(pos+28);
-              if(zip.toString("utf8",pos+46,pos+46+length)===name){
-                const offset=zip.readUInt32LE(pos+42);
-                const data=offset+30+zip.readUInt16LE(offset+26)+zip.readUInt16LE(offset+28);
-                const payload=zip.subarray(data,data+zip.readUInt32LE(pos+20));
-                const decoded=zip.readUInt16LE(pos+10)===8?inflateRawSync(payload,{maxOutputLength:5_000_000}):payload;
-                if(decoded.length!==zip.readUInt32LE(pos+24))throw Error("Incomplete worksheet");
-                return decoded.toString();
-              }
-              pos+=46+length+zip.readUInt16LE(pos+30)+zip.readUInt16LE(pos+32);
-            }
-            throw Error("Unknown workbook structure");
+          const url="https://app.haydosfx.com/api/economy?country=us&set=core&start=2023-01-01";
+          for(let i=0;i<16;i++){
+           const response=await fetch(url);
+           const {series}=await response.json();
+           if(series?.some(s=>s.frequency)){
+           const report=series.map(s=>[s.id,s.frequency,s.latestDate,s.points.at(-1)?.released,s.points.at(-1)?.updated].join("/"));
+           console.log("CHECK",report.join(" "));
+           if(series.some(s=>!s.frequency||!s.provider||(!s.points.at(-1)?.released&&s.frequency!=="daily")))process.exitCode=1;
+           break;
+           }
+           if(i===15)throw Error("Deployment not available yet");
+           await new Promise(r=>setTimeout(r,14000));
           }
-          
-          export async function claimantLevels(){
-            const host="https://www.ons.gov.uk";
-            const path="/employmentandlabourmarket/peoplenotinwork/outofworkbenefits/datasets/claimantcountcla01";
-            const page=await fetch(host+path,{signal:AbortSignal.timeout(9000),next:{revalidate:14400}});
-            const file=(await page.text()).match(/current\/cla01[a-z]{3}20\d\d\.xlsx/i)?.[0];
-            if(!file)throw Error("Missing CLA01");
-            const res=await fetch(host+"/file?uri="+path+"/"+file,{signal:AbortSignal.timeout(12000),next:{revalidate:14400}});
-            if(!res.ok)throw Error("Missing ONS download");
-            const zip=Buffer.from(await res.arrayBuffer());
-            const strings=[...xml(zip,"xl/sharedStrings.xml").matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)]
-              .map(m=>m[1].replace(/<[^>]+>/g,"").trim());
-            const sheet=xml(zip,"xl/worksheets/sheet4.xml");
-            const rows=new Map();
-            for(const match of sheet.matchAll(/<c\b([^>]*?)(?<!\/)>([\s\S]*?)<\/c>/g)){
-              const cell=/\br="([A-Z]+)(\d+)"/.exec(match[1]);
-              const value=/<v>([^<]+)<\/v>/.exec(match[2])?.[1];
-              if(!cell||!value)continue;
-              const row=rows.get(cell[2])??{};
-              row[cell[1]]=match[1].includes('t="s"')?strings[Number(value)]:value;
-              rows.set(cell[2],row);
-            }
-            if(rows.get("6")?.B!=="BCJD"||!rows.get("5")?.B?.includes("seasonally adjusted")||!rows.get("5")?.B?.includes("thousands"))throw Error("CLA01 column changed");
-            const stamp=strings.find(s=>s.startsWith("This spreadsheet was published on "))?.replace("This spreadsheet was published on ","");
-            const released=stamp?new Date(stamp+" UTC").toISOString().slice(0,10):undefined;
-            const points=[...rows.values()].flatMap(r=>{
-              const m=/^([A-Za-z]+) (20\d\d)\b/.exec(r.A??"");
-              if(!m||Number(m[2])<2014||!Number.isFinite(Number(r.B)))return [];
-              return [{date:new Date(m[1]+" 1, "+m[2]+" UTC").toISOString().slice(0,10),value:Number(r.B)}];
-            });
-            return {points,released};
-          }
-          
-          const {points,released}=await claimantLevels();console.log('CHECK',released,points.length,JSON.stringify(points.slice(-3)))
           NODE
