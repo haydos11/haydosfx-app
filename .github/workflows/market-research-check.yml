@@ -20,9 +20,8 @@ jobs:
           node --input-type=module <<'NODE'
           async function see(id,url,fn=t=>t.slice(0,310).replaceAll('\n',' ')){
            try{const r=await fetch(url,{signal:AbortSignal.timeout(20000),headers:{"User-Agent":"HaydosFX Economic dashboard (https://app.haydosfx.com)","Accept":"*/*"}});const t=await r.text();console.log("CHECK",id,r.status,r.ok?fn(t):t.slice(0,110).replaceAll('\n',' '))}catch(e){console.log("CHECK",id,e.message)}}
-          for(const method of ["getCubeMetadata","getSeriesInfoFromCubePidCoord","getDataFromCubePidCoordAndLatestNPeriods"]){
-          const r=await fetch("https://www150.statcan.gc.ca/t1/wds/rest/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(method==="getCubeMetadata"?[{productId:34100158}]:["1.0.0.0.0.0.0.0.0.0","1.1.0.0.0.0.0.0.0.0","1.1.1.0.0.0.0.0.0.0"].map(coordinate=>({productId:34100158,coordinate,...(method.includes("Data")?{latestN:2}:{})})))})
-          const a=await r.json();for(const {object:o} of a)console.log("CHECK",o?.vectorId,JSON.stringify(o?.dimension?.map(d=>d.member.slice(0,2).map(m=>m.memberNameEn))??o?.vectorDataPoint?.[0]??o?.SeriesTitleEn))}
+          await see("nz","https://www.rbnz.govt.nz/statistics/series/economic-indicators/gross-domestic-product",s=>{let tables=[...s.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)];for(const t of tables){let lines=Array.from(t[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi),m=>m[1].replace(/<[^>]*>/g," ").replace(/\s+/g,' ').trim());console.log('CHECK',lines.length,lines.slice(0,5).join('|'),lines.slice(-3).join('|'))}return s.length})
+          const r=await fetch("https://www150.statcan.gc.ca/t1/wds/rest/getDataFromVectorsAndLatestNPeriods",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify([{vectorId:52300157,latestN:160}])});const data=await r.json();let x=data[0].object.vectorDataPoint;console.log("CHECK",x.length,JSON.stringify(x.at(-1)))
           
           NODE
 
