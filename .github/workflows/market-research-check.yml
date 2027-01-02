@@ -18,7 +18,8 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          await Promise.allSettled(['https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/.M.BCICP...AA...H?startPeriod=2026-09&format=csvfilewithlabels','https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/GBR+NZL+CAN+JPN+CHE+AUS+EA20+EA21.M?startPeriod=2026-10&format=csvfilewithlabels','https://www.pmi.spglobal.com/Public/Release/PressReleases','https://www.pmi.spglobal.com/Public/Home/PressRelease','https://businessnz.org.nz/pmi','https://www.procure.ch/verband/service/pmi-industriedienstleistung',...['GB','CA','JP','CH','AU','NZ','EZ'].map(c=>'https://fred.stlouisfed.org/graph/fredgraph.csv?id=BSCICP03'+c+'M665S')].map(async u=>{
-          let r=await fetch(u,{signal:AbortSignal.timeout(22000)});let s=await r.text();console.log('CHECK',u,r.status,r.url.includes("oecd")?JSON.stringify(s.slice(0,750)):u.includes('fred')?JSON.stringify(s.slice(-85)):s.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,350))
-          }))
+          for(const key of ['GBR+NZL+CAN+JPN+CHE+AUS+EA20+EA21+USA.M.......','GBR.M.......','GBR+NZL+CAN+JPN+CHE+AUS+EA20+EA21+USA.M.BCICP+CCICP+LI......']){
+          let r=await fetch('https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/'+key+'?startPeriod=2026-08&format=csvfile',{signal:AbortSignal.timeout(25000)});let s=await r.text();console.log('CHECK',r.status,s.length,JSON.stringify(s.split('\n').slice(0,4)),[...new Set(s.split('\n').map(l=>l.split(',').slice(4,7).join(':')))].join('/').slice(0,1200));}
+          for(const [unit,adj] of [['PCH_PRE','NSA'],['PCH_SM','NSA']]){
+          let url='https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/sts_inppd_m?indic_bt=PRC_PRR_DOM&unit='+unit+'&nace_r2=B-D&s_adj='+adj+'&geo=EA21&sinceTimePeriod=2026-09';let r=await fetch(url);let s=await r.text();console.log('CHECK',unit,s.slice(0,400))}
           NODE
