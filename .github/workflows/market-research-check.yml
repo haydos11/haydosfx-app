@@ -18,11 +18,10 @@ jobs:
       - name: Inspect public series
         run: |
           sed -i -E 's@from "(\./[^"]+)"@from "\1.ts"@g' lib/economy/{external,official}.ts
+          sed -i -E 's@from "(\./[^"]+)"@from "\1.ts"@g' lib/economy/{external,official,publishers}.ts
           node --input-type=module <<'NODE'
-          import {csvLine} from "./lib/economy/bis.ts";
-          import {collect} from "./lib/economy/official.ts";
-          const res=await fetch("https://www.stat.go.jp/data/cpi/2025/csv/zmi2025aa.csv");
-          const rows=new TextDecoder("shift_jis").decode(await res.arrayBuffer()).trim().split("\n").map(csvLine);
-          console.log("CHECK",JSON.stringify(rows[1].map((x,i)=>[x,i,rows[2][i],rows.at(-1)[i],rows.at(-13)[i]]).filter(([x])=>/all items/i.test(x))));
-          await Promise.all(["uk","eu","ca","nz","ch"].map(async country=>{const x=await collect(country);console.log("CHECK",country,JSON.stringify(x.errors),JSON.stringify(x.results.filter(s=>/cpi|retail|gdp|marginal/.test(s.id)).map(s=>[s.id,s.points.at(-1)])))}))
+          import {collect} from './lib/economy/official.ts';
+          import {japanLabour} from './lib/economy/publishers.ts';
+          console.log("CHECK",await japanLabour().catch(e=>e.message))
+          for(const country of ['jp','au']){let x=await collect(country);console.log('CHECK',country,JSON.stringify(x.errors),JSON.stringify(x.results.filter(s=>s.id.includes('cpi')).map(s=>[s.id,s.points.at(-1)])))}
           NODE

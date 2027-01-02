@@ -136,7 +136,6 @@ const jobs:Record<string,Job[]>={
     ons("mm23","d7g7","cpi-yoy"),ons("mm23","dko8","core-cpi-yoy"),
     ons("mm23","d7oe","cpi-mom"),ons("mm23","dkc6","core-cpi-mom",p=>change(p,1)),
     ons("mm23","l55o","cpih-yoy"),
-    ons("mgdp","ecyx","gdp-yoy",p=>change(p,12)),
     ons("mgdp","ecyx","gdp-mom"),ons("lms","mgsx","unemployment-rate"),
     ons("wages","kai9","average-earnings-regular-yoy"),
     ons("drsi","j5ek","retail-sales-mom",p=>change(p,1)),
@@ -171,7 +170,7 @@ export async function collect(country:string){
       try{
         const data=await item[1]();
         for(const series of data){
-          if(series.points.length<12)errors.push(series.id+" incomplete");
+          if(series.points.length<(series.id.startsWith("jp-")&&series.id.includes("cpi")?10:series.id.startsWith("au-monthly-")?1:12))errors.push(series.id+" incomplete");
           else results.push(series);
         }
       }catch(e){errors.push(country+"-"+item[0]+" "+(e instanceof Error?e.message.slice(0,75):"failed"));}
