@@ -1,3 +1,5 @@
+import {strengthDigest} from "../lib/cot/fx-comparison.ts";
+import {policyAsOf} from "../lib/economy/policy.ts";
 import { comparisons } from '../lib/cot/periods.ts';
 // node --experimental-strip-types --test tests/cot-weekly-draft.mjs
 import test from 'node:test';
@@ -86,7 +88,7 @@ test('Discord digest includes verified per-report and 7d figures even with a mis
   rows.push({asset_code:"USD",source:"manual",result_text:"manual"});
   let payload;
   const db={from:()=>db,upsert:v=>{payload=v;return db},select:()=>db,single:()=>({data:payload})};
-  const deps={getCompletedAnalysesForDate:()=>rows,getDigestRow:()=>null,
+  const deps={strengthDigest,policyAsOf,getCompletedAnalysesForDate:()=>rows,getDigestRow:()=>null,
     getCotStore:()=>db,ANALYSIS_PROMPT_VERSION:"a",DIGEST_VERSION:"d",DIGEST_MODEL:"test",
     stableStringify:JSON.stringify,sha1:x=>x,process:{env:{OPENAI_API_KEY:"mock"}},TIMEOUT_MS:1000,
     callOpenAI:()=> "Summary",splitDigestSections:x=>({digestText:x})};
@@ -94,7 +96,7 @@ test('Discord digest includes verified per-report and 7d figures even with a mis
   for(const week of [null,{net:2200}]){
     const periodRows=plan.currencies.map(code=>({code,periods:{report:{from:'2027-01-04',days:2,weekdays:2,net:-145},target:'2026-12-30',week}}));
     const {row}=await make({analysisDate:"2027-01-06",weeklyCodes:plan.currencies,periodRows,basket:{code:"USD",usdDirectional:33700000000,sentiment:"Increasing Bullish",movePct:.4345,reaction:"confirmation",periods:{report:{usd:631000000}}}});
-    assert.match(row.discord_text,/Inferred USD/);assert.match(row.discord_text,/0.43% · confirmation/);assert.equal(row.source_row_count,7);
+    assert.match(row.discord_text,/Currency strength/);assert.match(row.discord_text,/Inferred USD/);assert.match(row.discord_text,/0.43% · confirmation/);assert.equal(row.source_row_count,7);
     assert.ok(row.discord_text.includes('2027-01-04 → 2027-01-06'));
     for(const code of plan.currencies)assert.ok(row.discord_text.includes(code+'  ·  Prior -145  |  7d '+(week?'+2,200':'n/a')));
   }
@@ -152,3 +154,4 @@ test('MT5 geometric basket uses the correct direction and requires every close',
   assert.ok(Math.abs(index(m,'d')/base-1.01)<1e-10);
   m.delete('USDCHF__d');assert.equal(index(m,'d'),null);
 });
+

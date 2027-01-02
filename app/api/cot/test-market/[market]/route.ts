@@ -488,9 +488,11 @@ export async function GET(
         };
       });
 
-    const basket=isSyntheticUsd?(await readSnapshot()).rows.find(r=>r.code==="USD"&&r.date===rows.at(-1)?.report_date):undefined;
+    const fxRow=isSyntheticUsd||isFx?(await readSnapshot().catch(()=>({rows:[]}))).rows.find(r=>r.code===info.code&&r.date===rows.at(-1)?.report_date):undefined;
+    const basket=isSyntheticUsd?fxRow:undefined;
     return NextResponse.json({
       contributions:basket?.contributions,
+      strength:fxRow?.strength,
       market: {
         key: info.key,
         code: info.code,
@@ -535,3 +537,4 @@ export async function GET(
     return new NextResponse(message, { status: 500 });
   }
 }
+

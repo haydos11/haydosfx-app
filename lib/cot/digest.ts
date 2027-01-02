@@ -1,3 +1,4 @@
+import {strengthDigest,type FxReview} from "./fx-comparison";
 import {policyAsOf} from "@/lib/economy/policy";
 import { readSnapshot } from "./read-snapshot";
 import type { Periods } from "./periods";
@@ -288,7 +289,7 @@ export async function generateDigest({
   force?: boolean;
   weeklyCodes?: string[];
   basket?:import("./weekly-input").TestSnapshotRow;
-  periodRows?: {code:string;periods?:Periods}[];
+  periodRows?: {code:string;periods?:Periods;strength?:FxReview}[];
 }) {
   const dateToUse = analysisDate ?? (await getLatestAnalysisDate());
   if (!dateToUse) {
@@ -311,7 +312,7 @@ export async function generateDigest({
   const periodSource = periodRows ?? live.filter(r=>r.code!=="USD"&&
     r.date===dateToUse && rows.some(a=>a.asset_code===r.code));
   const policy=policyAsOf(dateToUse);
-  const windows = periodSource.map(r=>({code:r.code,periods:r.periods})).sort((a,b)=>a.code.localeCompare(b.code));
+  const windows = periodSource.map(r=>({code:r.code,periods:r.periods,strength:r.strength})).sort((a,b)=>a.code.localeCompare(b.code));
   const inputHash = sha1(
     stableStringify({
       analysisDate: dateToUse, windows, basket:basket??null, crossSelection: 1, policy,
@@ -347,6 +348,7 @@ export async function generateDigest({
   const instructions = [
     "You are a senior macro FX strategist writing an internal desk digest.",
     "Use only the supplied analyses, positioning and dated policy evidence. In the broad view mention a relevant decision or split once if it qualifies a cross comparison. Cite the date. Never infer causation, live pricing or trade instructions. Omit policy if empty.",
+    "Separate net positioning from net change. Use strength (MT5 signed percentage moves ending on the positioning date) to flag the clearest conflict in risks. Compare vsUsd with cross (six non-USD peers), wins out of six, and rank out of eight. Prior, week and month are previous report, exact 7d and 28d respectively. Flow is the corresponding net change. No matched flow means no flow inference. Distinguish release reactions. Avoid broad weakness claims on resilient crosses and never assume a squeeze or liquidation. Do not repeat the numeric strength list.",
     "Do not invent data or mention missing currencies unless the evidence is present.",
     "Separate the prior report change from the exact seven-day change. Highlight divergences. Use positioning dates, never assume fixed reporting gaps. Avoid claims about missing weekly data, acceleration across uneven gaps or unverified price reactions.",
     "Prioritise relative strength, crowding risks, and broad USD implications.",
@@ -404,7 +406,7 @@ export async function generateDigest({
     const commentary = rawText.split(/\r?\n/).filter(line =>
       !/\b(?:EUR|GBP|AUD|NZD|CAD|CHF|JPY|USD)[\/\-]?(?:EUR|GBP|AUD|NZD|CAD|CHF|JPY|USD)\b/i.test(line)
       && !/^###\s+(best )?trade ideas/i.test(line.trim())).join("\n").trim();
-    const fullText = usdSection(basket) + comparison + commentary + "\n\n" + crossWatchlist(windows,dateToUse);
+    const fullText = usdSection(basket) + comparison + strengthDigest(windows,dateToUse) + commentary + "\n\n" + crossWatchlist(windows,dateToUse);
     const { digestText, tradeIdeasText } = splitDigestSections(fullText);
     const discordText = buildDiscordText(dateToUse, fullText);
 
@@ -548,4 +550,5 @@ export async function postDigestToDiscord({
   if (error) throw error;
   return data as DigestRow;
 }
+
 

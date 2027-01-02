@@ -1,6 +1,7 @@
 import type { MarketInfo } from "@/lib/cot/markets";
 
 export type TestSnapshotRow = {
+  strength?:import("@/lib/cot/fx-comparison").FxReview;
   contributions?:Contribution[];
   market_code: string;
   key: string;
@@ -389,6 +390,7 @@ export function buildSnapshotAnalysisInput(
 
     latestNet: row.netContracts,
     prevNet: row.prevNet,
+    strength:row.strength,
     periods:row.periods,
     weeklyChange: row.weeklyChange,
     weeklyLongChange:row.periods?.week?.long??null,
@@ -474,6 +476,7 @@ export function buildSnapshotAnalysisInput(
 }
 
 export type CotAnalysisInput = {
+  strength?:import("@/lib/cot/fx-comparison").FxReview;
   basket?:Partial<TestSnapshotRow>;
   periods?: import("@/lib/cot/periods").Periods;
   asset: string;
@@ -599,6 +602,7 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     range: input.range ?? null,
     isFx: input.isFx ?? null,
     latestDate: input.latestDate ?? null,
+    strength: input.strength,
     periods: input.periods ?? null,
 
     latestNet: input.latestNet ?? null,
@@ -657,6 +661,7 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     "```",
     "",
     "Interpretation priorities:",
+    "For FX with strength data, give one dated comparison of MT5 strength versus COT under Relative strength. Prior, week and month mean prior report, exact 7 days and 28 days ending on the position date. These are separate from the subsequent release reaction. Rank is out of 8 by average signed % against seven currencies. vsUsd is the signed USD leg, cross averages six non-USD peers, wins counts positive crosses. For USD use basket only. Compare matched net contract change (flow) with USD and cross performance separately. Distinguish net exposure from changes, note conflicting windows and avoid universal weakness/strength claims. Never infer covering, trapped traders or liquidation from divergence alone. Omit missing comparisons.",
     "1. Give the net change since periods.report.from and the exact seven-day change since periods.target with dates and signed values. If periods.week is null say no exact weekly comparison. When they coincide state it once.",
     "2. Use the actual report.days and weekdays (Mon-Fri, holidays included). Explain whether short-term and weekly changes agree or diverge. Do not add overlapping changes or infer acceleration from unequal intervals. Decompose long and short changes only where supplied. USD exposure can also change with price.",
     "Prices are daily proxies, not intraday reactions. If unavailable, do not infer confirmation or a fade.",
@@ -685,3 +690,4 @@ export function buildLeanPrompt(input: CotAnalysisInput) {
     "- Keep each bullet concrete and fairly short.",
   ].join("\n");
 }
+

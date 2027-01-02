@@ -1,4 +1,5 @@
 "use client";
+import StrengthPanel from "@/components/cot/StrengthPanel";
 import PeriodChanges from "@/components/cot/PeriodChanges";
 import type { Periods } from "@/lib/cot/periods";
 
@@ -351,6 +352,7 @@ export default function TestCotPageClient() {
         {loading ? " • loading..." : ""}
       </div>
 
+      {!loading&&<StrengthPanel rows={filtered}/>}
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0b]">
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
@@ -530,3 +532,4 @@ export default function TestCotPageClient() {
     </div>
   );
 }
+

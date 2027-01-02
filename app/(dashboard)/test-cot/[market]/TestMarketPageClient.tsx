@@ -1,4 +1,5 @@
 "use client";
+import StrengthPanel from "@/components/cot/StrengthPanel";
 import PeriodChanges from "@/components/cot/PeriodChanges";
 import type { Periods } from "@/lib/cot/periods";
 
@@ -85,6 +86,7 @@ type RecentRow = {
 };
 
 type MarketApiResponse = {
+  strength?:import("@/lib/cot/fx-comparison").FxReview;
   contributions?:import("@/lib/cot/weekly-input").Contribution[];
   trailing:{net:number[];usd:number[];oi:number[]};
   market: {
@@ -725,6 +727,7 @@ export default function TestMarketPageClient({
 
     return {
       contributions:data.contributions,
+      strength:data.strength,
       asset: data.market.name,
       code: data.market.code,
       group: null,
@@ -978,6 +981,7 @@ export default function TestMarketPageClient({
           <div className="mb-4 rounded-xl border border-white/10 p-4">
             <div className="mb-2 text-sm text-slate-300">{isSyntheticUsd?"Basket USD":"Large spec net contracts"} · as of {latest.date}</div>
             <PeriodChanges periods={latest.periods} usd={isSyntheticUsd}/>
+            {data.strength&&<StrengthPanel rows={[{code:data.market.code,date:latest.date,strength:data.strength}]}/>}
           </div>
           <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
             <StatCard
@@ -1389,3 +1393,4 @@ export default function TestMarketPageClient({
     </div>
   );
 }
+
