@@ -45,6 +45,7 @@ jobs:
             const data=await res.json();
             const rows=data.series||[];
             const official=rows.filter(s=>s.refreshedAt&&s.provider&&s.points?.length);
+            console.log("CHECK coverage",country,rows.map(s=>s.id).join(","));
             console.log("CHECK",country,official.length,"official",rows.filter(s=>!s.refreshedAt).map(s=>s.id).join(","));
             const prices=await fetch("https://app.haydosfx.com/api/economy?set=prices&country="+country+"&start=2022-01-01");
             const priceRows=(await prices.json()).series||[];
@@ -64,6 +65,7 @@ jobs:
           const us=await fetch("https://app.haydosfx.com/api/economy?country=us&set=core&start=2022-01-01");
           const data=await us.json();
           const ids=data.series?.map(s=>s.id)||[];
+          console.log("CHECK coverage US",ids.join(","));
           console.log("CHECK US",us.status,data.meta?.source,ids.includes("philly_manufacturing"),ids.includes("retail_nominal_mom"));
           if(!us.ok||data.meta?.source!=="fred"||ids.some(id=>id.startsWith("ism_"))||!ids.includes("philly_manufacturing")||!ids.includes("retail_nominal_mom"))process.exitCode=1;
           NODE
