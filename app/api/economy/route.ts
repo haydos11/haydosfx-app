@@ -35,14 +35,14 @@ async function handleCalendarCountry(
 ): Promise<NextResponse | null> {
   try {
     if (country === "gb" || country === "uk") {
-      const { series, errors } = await getUkCalendarSeries({ start, setName });
+      const { series, errors } = await getUkCalendarSeries({ start, end, setName });
 
       if (series.length === 0) {
         return NextResponse.json(
           {
-            error: "All UK calendar series failed",
+            error: "All UK series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "calendar" },
+            meta: { country, set: setName, start, end, source: "official + calendar" },
           },
           { status: 502 }
         );
@@ -51,7 +51,7 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + calendar" },
       });
     }
 
@@ -77,14 +77,14 @@ async function handleCalendarCountry(
     }
 
     if (country === "eu") {
-      const { series, errors } = await getEuCalendarSeries({ start, setName });
+      const { series, errors } = await getEuCalendarSeries({ start, end, setName });
 
       if (series.length === 0) {
         return NextResponse.json(
           {
-            error: "All EU calendar series failed",
+            error: "All EU series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "calendar" },
+            meta: { country, set: setName, start, end, source: "official + calendar" },
           },
           { status: 502 }
         );
@@ -93,7 +93,7 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + calendar" },
       });
     }
 
@@ -119,14 +119,14 @@ async function handleCalendarCountry(
     }
 
     if (country === "ca") {
-      const { series, errors } = await getCaCalendarSeries({ start, setName });
+      const { series, errors } = await getCaCalendarSeries({ start, end, setName });
 
       if (series.length === 0) {
         return NextResponse.json(
           {
-            error: "All CA calendar series failed",
+            error: "All CA series failed",
             errors,
-            meta: { country, set: setName, start, end, source: "calendar" },
+            meta: { country, set: setName, start, end, source: "official + calendar" },
           },
           { status: 502 }
         );
@@ -135,7 +135,7 @@ async function handleCalendarCountry(
       return NextResponse.json({
         series,
         errors,
-        meta: { country, set: setName, start, end, source: "calendar" },
+        meta: { country, set: setName, start, end, source: "official + calendar" },
       });
     }
 

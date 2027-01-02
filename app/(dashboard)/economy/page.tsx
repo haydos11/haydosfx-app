@@ -29,12 +29,12 @@ export default function EconomyHub() {
       <Card
         href="/economy/uk"
         title="United Kingdom"
-        subtitle="Calendar-driven macro snapshot"
+        subtitle="Official data and calendar indicators"
       />
         <Card
         href="/economy/eu"
         title="Eurozone"
-        subtitle="Calendar-driven macro snapshot"
+        subtitle="Official data and calendar indicators"
       />
       <Card
         href="/economy/jp"
@@ -44,7 +44,7 @@ export default function EconomyHub() {
       <Card
         href="/economy/ca"
         title="Canada"
-        subtitle="Calendar-driven macro snapshot"
+        subtitle="Official data and calendar indicators"
       />
       <Card
         href="/economy/ch"
