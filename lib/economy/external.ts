@@ -1,3 +1,4 @@
+import {nzRelease} from "./nz/latest";
 import {bisValues,csvLine} from "./bis";
 import {fetchFredSeries} from "./fred";
 
@@ -16,6 +17,18 @@ export function additionalJobs(change:(points:Point[],lag:number,scale?:number)=
       return metrics.map(([slug,lag,scale])=>series(country+"-"+slug,"FRED · "+id,
         lag?change(points,lag,scale):points,freq));
     };
+  }
+  async function nzGrowth(){
+    const [history,recent]=await Promise.all([
+      Promise.all([fred("nz","NAEXKP01NZQ657S","quarterly",["gdp-qoq"])(),fred("nz","NZLGDPRQPSMEI","quarterly",["gdp-yoy"])()]).then(all=>all.flat()),
+      nzRelease().catch(()=>[])
+    ]);
+    return history.map(prior=>{
+      if(!recent.length||recent.at(-1)!.date<=(prior.points.at(-1)?.date??""))return prior;
+      const values=new Map(prior.points.map(p=>[p.date,p]));
+      for(const p of change(recent,prior.id.endsWith("-yoy")?12:3))values.set(p.date,p);
+      return series(prior.id,"Stats NZ · Table 7 / FRED",[...values.values()],"quarterly");
+    });
   }
   function policy(country:string,slug:string){
     return async()=>[series(country+"-"+slug,"BIS · policy rate",await bisValues("CBPOL",country),"daily")];
@@ -62,8 +75,7 @@ export function additionalJobs(change:(points:Point[],lag:number,scale?:number)=
       fred("nz","SLRTTO01NZQ657S","quarterly",["retail-sales-qoq"]),
       fred("nz","LRACTTTTNZQ156S","quarterly",["participation-rate"]),
       fred("nz","XTNTVA01NZM664N","monthly",["trade-balance"]),
-      fred("nz","NAEXKP01NZQ657S","quarterly",["gdp-qoq"]),
-      fred("nz","NZLGDPRQPSMEI","quarterly",["gdp-yoy"])
+      nzGrowth
     ],
     jp:[
       inflation("jp"),policy("jp","boj-rate"),
