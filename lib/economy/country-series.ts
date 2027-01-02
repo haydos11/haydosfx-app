@@ -29,9 +29,9 @@ export async function countrySeries(code:string,sets:CalendarIndicatorSet,
   const surveys=code==="EU"?
     [["industry-confidence","Industrial confidence (balance, SA)"],["services-confidence","Services confidence (balance, SA)"]]:
     [["oecd-business","Business confidence index"],["oecd-consumer","Consumer confidence index"]];
-  const defs=list.filter(d=>!d.slug.endsWith("-pmi"));
+  const defs=list.filter(d=>!d.slug.endsWith("-pmi")).map(d=>({...d}));
   const extra:Record<string,[string,string,boolean?][]>={
-    uk:[["services-cpi-yoy","Services CPI (YoY)"],["total-pay-yoy","Total pay incl. bonuses, excl. arrears (3m YoY)"],["employment-change","Employment change (3m vs prior 3m)",true],["gdp-qoq","Real GDP (QoQ)"]],
+    uk:[["claimant-count-change","Claimant count change (MoM)",true],["services-cpi-yoy","Services CPI (YoY)"],["total-pay-yoy","Total pay incl. bonuses, excl. arrears (3m YoY)"],["employment-change","Employment change (3m vs prior 3m)",true],["gdp-qoq","Real GDP (QoQ)"]],
     eu:[["gdp-yoy","Real GDP (YoY)"]],
     ca:[["full-time-employment-change","Full-time employment change",true],["part-time-employment-change","Part-time employment change",true],["gdp-qoq","Real GDP (QoQ)"],["participation-rate","Participation rate"]],
     au:[["full-time-employment-change","Full-time employment change",true],["participation-rate","Participation rate"],["cpi-mom","CPI (MoM)"],["dwelling-approvals-mom","Dwelling approvals (MoM)"],["commodity-prices","RBA commodity price index (SDR)",true]],
@@ -43,6 +43,10 @@ export async function countrySeries(code:string,sets:CalendarIndicatorSet,
     const slug=prefix+"-"+key;
     if((setName==="core"||(setName==="prices"&&key.includes("cpi")))&&!defs.some(d=>d.slug===slug))
       defs.push({slug,label,units:level?"level":"pct",decimals:level&&key!=="commodity-prices"?0:2});
+  }
+  if(setName==="labour"&&prefix==="uk")for(const d of defs){
+    if(d.slug==="uk-employment-change-3m")d.slug="uk-employment-change";
+    if(d.slug==="uk-average-earnings-total-yoy")d.slug="uk-total-pay-yoy";
   }
   if(setName==="core"||setName==="sentiment"){
     for(const [name,label] of surveys)defs.push({slug:prefix+"-"+name,label,units:"level",decimals:2});

@@ -1,7 +1,7 @@
 import {inflateRawSync} from "node:zlib";
 
 // Read just the two XML members needed for Stats NZ's quarterly GDP release.
-function xml(zip:Buffer,name:string){
+export function xml(zip:Buffer,name:string){
   const end=zip.lastIndexOf(Buffer.from([80,75,5,6]));
   if(end<0)throw Error("Missing directory");
   let pos=zip.readUInt32LE(end+16);

@@ -1,3 +1,4 @@
+import {readOfficial} from "@/lib/economy/official-read";
 import {fetchFredSeries,type FredPoint} from "@/lib/economy/fred";
 const codes=new Map(Object.entries({GBP:"GB",USD:"US",EUR:"DE",CAD:"CA",JPY:"JP",AUD:"AU",NZD:"NZ",CHF:"CH"}));
 async function canada(){
@@ -24,12 +25,29 @@ export async function GET(req:Request){
  const start=(Number(end.slice(0,4))-2)+end.slice(4);
  const fred=(id:string)=>fetchFredSeries(id,start,end,key,{timeoutMs:9500,retries:0,revalidate:14400}).catch(()=>[]);
  const ten=(code:string)=>fred("IRLTLT01"+code+"M156N");
- const [left,right,us,ca,ex,im]=await Promise.all([ten(a),ten(b),fred("DGS2"),canada().catch(()=>[]),fred("XTEXVA01CNM667S"),fred("XTIMVA01CNM667S")]);
+ const [left,right,us,ca,ex,im,rates]=await Promise.all([ten(a),ten(b),fred("DGS2"),canada().catch(()=>[]),fred("XTEXVA01CNM667S"),fred("XTIMVA01CNM667S"),fred("DFEDTARU").then(rows=>history(start,end,rows)).catch(()=>[])]);
  const trade=[ex,im].map(rows=>{
    const last=rows.at(-1);
    if(!last)return null;
    const base=rows.find(p=>p.date===(Number(last.date.slice(0,4))-1)+last.date.slice(4));
    return base?.value?{date:last.date,yoy:100*(last.value/base.value-1)}:null;
  });
- return Response.json({monthly:align(left,right).slice(0,13),daily:align(us,ca).slice(0,2),trade});
+ return Response.json({rates,monthly:align(left,right).slice(0,13),daily:align(us,ca).slice(0,2),trade});
+}
+async function history(start:string,end:string,us:FredPoint[]){
+ const ids=["uk-boe-rate","eu-ecb-deposit-rate","ca-boc-rate","au-rba-rate","nz-rbnz-rate","jp-boj-rate","ch-snb-rate"];
+ const saved=await readOfficial(ids,start,end);
+ return ["USD","GBP","EUR","CAD","AUD","NZD","JPY","CHF"].flatMap((fx,i)=>{
+  const points=i===0?us:saved.get(ids[i-1])?.points??[];
+  const last=points.at(-1);
+  if(!last)return [];
+  const lookup=new Map(points.map(p=>[p.date.slice(0,7),p.value]));
+  const changes=[3,6,12].map(n=>{
+   const d=new Date(last.date.slice(0,7)+"-01");
+   d.setUTCMonth(d.getUTCMonth()-n);
+   const prior=lookup.get(d.toISOString().slice(0,7));
+   return prior==null?null:Math.round(100*(last.value-prior));
+  });
+  return [{fx,date:last.date,rate:last.value,changes}];
+ });
 }

@@ -1,3 +1,4 @@
+import {claimantLevels} from "./uk/claims";
 import {confidence,areas} from "./confidence";
 import {additionalJobs} from "./external";
 // Provider dates are observation periods. They are never calendar release timestamps.
@@ -137,6 +138,14 @@ function boc(code:string,slug:string,lag?:number):Job{
 const jobs:Record<string,Job[]>={
   ...additionalJobs(change,series),
   uk:[
+    async()=>{
+      const {points,released}=await claimantLevels();
+      const output=series("uk-claimant-count-change","ONS · CLA01 (SA)",change(points,1,1000));
+      const last=output.points.at(-1);
+      if(!last||last.date<"2026-11-01")throw Error("Incomplete CLA01 release");
+      if(released&&released>=last.date&&released<=today())last.released=released;
+      return [output];
+    },
     ons("mm23","d7nn","services-cpi-yoy"),ons("wages","kac3","total-pay-yoy"),
     ons("jobs","mgrz","employment-change",p=>change(p,3,1000)),
     ons("qna","ihyq","gdp-qoq"),

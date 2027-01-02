@@ -34,7 +34,7 @@ const china=[
  ["Real GDP · YoY","4.5%","Q3 2026","english/PressRelease/202610/t20261021_1965671.html"]
 ];
 type Spread={date:string;a:number;b:number;bp:number};
-type Dashboard={monthly:Spread[];daily:Spread[];trade:({date:string;yoy:number}|null)[]};
+type Dashboard={rates?:{fx:string;date:string;rate:number;changes:(number|null)[]}[];monthly:Spread[];daily:Spread[];trade:({date:string;yoy:number}|null)[]};
 function SpreadRow({row,monthly=false}:{row:Spread;monthly?:boolean}){
  return <div className="grid grid-cols-4 border-t border-white/10 py-2 tabular-nums"><span>{monthly?row.date.slice(0,7):row.date}</span>
  <span>{row.a.toFixed(2)}%</span><span>{row.b.toFixed(2)}%</span><strong>{signed(row.bp)} bp</strong></div>
@@ -79,6 +79,13 @@ export default function MacroPanel(){
  <DecisionRow item={decisions[8]}/>
  <p className="mt-3"><a className={link} href="https://www.bankofengland.co.uk/markets/market-intelligence/survey-results/2026/market-participants-survey-results-december-2026">BoE survey · 2–4 Dec 2026</a> · Median Bank Rate for March, June and December 2027 was 4.25%, 4.50% and 4.25% respectively. These forecasts predate the hold.</p>
  <p className="mt-3"><a className={link} href="https://www.federalreserve.gov/monetarypolicy/files/fomcprojtabl20261209.pdf">Fed dot plot · 9 Dec 2026</a> · Median year-end projections for 2027, 2028 and 2029 were 4.6%, 4.1% and 3.6%. Neither series represents live market pricing.</p></details>
+ </section>
+ <section className={box}>
+ <h2 className="text-base font-semibold">Policy rates · changes in basis points</h2>
+ <p className={small}>Latest observation versus the last recorded value in each comparison month. USD uses the upper bound and EUR uses the deposit facility. Historical changes exclude forecasts.</p>
+ <div className="overflow-auto"><table className="min-w-[390px] w-full text-left tabular-nums"><thead><tr>{["FX","As of","Rate","3m","6m","12m"].map(x=><th key={x}>{x}</th>)}</tr></thead>
+ <tbody>{data?.rates?.map(r=><tr className="border-t border-white/10" key={r.fx}><td className="py-2">{r.fx}</td><td>{r.date}</td><td>{r.rate.toFixed(2)}%</td>{r.changes.map((v,i)=><td key={i}>{v==null?"—":signed(v)}</td>)}</tr>)}</tbody></table></div>
+ {!data?.rates?.length&&<p>{data?"Rate history unavailable":"Loading…"}</p>}
  </section>
  <section className={box}>
  <h2 className="text-base font-semibold">Government bond spreads</h2>
