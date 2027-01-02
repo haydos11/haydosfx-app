@@ -1,3 +1,4 @@
+import {readOfficial} from "./official-read";
 type Print={period:string;released:string;values:Record<string,number>;saved?:boolean};
 const months="january february march april may june july august september october november december".split(" ");
 
@@ -41,10 +42,30 @@ export function parseBls(xml:string,today:string){
   }
   return prints.sort((a,b)=>b.released.localeCompare(a.released));
 }
-export async function blsCpi(){
+async function liveCpi(){
   try{
     const res=await fetch("https://www.bls.gov/feed/cpi.rss",{next:{revalidate:900},signal:AbortSignal.timeout(4500)});
     if(res.ok)return [...parseBls(await res.text(),new Date().toISOString().slice(0,10)),archived];
   }catch{/* Archived releases are only eligible for their own month. */}
   return [archived];
+}
+
+export const cpiKeys=["cpi_mom","cpi_yoy","core_cpi_mom","core_cpi_yoy"];
+export const seriesId=(key:string)=>"us-"+key.replaceAll("_","-");
+async function storedCpi(){
+  const today=new Date().toISOString().slice(0,10);
+  const series=await readOfficial(cpiKeys.map(seriesId),"2020-01-01",today);
+  const reports:Print[]=[];
+  for(const key of cpiKeys){
+    for(const p of series.get(seriesId(key))?.points??[]){
+      const released=(p as {released?:string}).released;
+      if(released&&released<=today&&Number.isFinite(p.value))
+        reports.push({period:p.date.slice(0,7),released,values:{[key]:p.value}});
+    }
+  }
+  return reports;
+}
+export async function blsCpi(){
+  const [stored,live]=await Promise.all([storedCpi().catch(()=>[]),liveCpi()]);
+  return [...stored,...live].sort((a,b)=>b.released.localeCompare(a.released));
 }

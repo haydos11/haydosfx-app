@@ -1,3 +1,4 @@
+import {parseBls,cpiKeys,seriesId} from "@/lib/economy/us-cpi";
 import {supabaseAdmin} from "@/lib/db/supabase-admin";
 import {collect} from "@/lib/economy/official";
 
@@ -9,6 +10,37 @@ export async function POST(req:Request){
   if(!secret||req.headers.get("authorization")!=="Bearer "+secret)
     return Response.json({error:"Unauthorized"},{status:401});
   const country=new URL(req.url).searchParams.get("country")??"";
+  if(country==="us"){
+    const xml=await req.text();
+    if(xml.length>500000||!xml.includes("<id>bls.gov:feed:cpi</id>"))return Response.json({ok:false},{status:400});
+    const now=new Date().toISOString();
+    const reports=parseBls(xml,now.slice(0,10));
+    const latest=reports[0];
+    if(!latest||latest.period<"2026-11"||latest.values.cpi_mom==null||latest.values.core_cpi_mom==null)
+      return Response.json({ok:false,error:"Check BLS release format"},{status:422});
+    const prior=await supabaseAdmin.from("economy_official_series").select("id,points,latest_date").in("id",cpiKeys.map(seriesId));
+    if(prior.error)return Response.json({ok:false},{status:503});
+    const rows=cpiKeys.flatMap(key=>{
+      const id=seriesId(key);
+      const old=prior.data.find(p=>p.id===id);
+      const points=new Map<string,{date:string;released:string;value:number}>();
+      for(const p of old?.points??[])points.set(p.date,p);
+      for(const report of reports){
+        const date=report.period+"-01";
+        if(Number.isFinite(report.values[key])&&(points.get(date)?.released??"")<=report.released)
+          points.set(date,{date,released:report.released,value:report.values[key]});
+      }
+      const sorted=[...points.values()].sort((a,b)=>a.date.localeCompare(b.date));
+      const last=sorted.at(-1);
+      if(!last||last.released===old?.points?.at(-1)?.released&&last.value===old?.points?.at(-1)?.value)return [];
+      return [{id,frequency:"monthly",provider:"BLS",latest_date:last.date,points:sorted,refreshed_at:now}];
+    });
+    if(rows.length){
+      const saved=await supabaseAdmin.from("economy_official_series").upsert(rows,{onConflict:"id"});
+      if(saved.error)return Response.json({ok:false},{status:503});
+    }
+    return Response.json({ok:true,country,updated:rows.length,released:latest.released});
+  }
   if(!["uk","eu","ca","au","nz","jp","ch"].includes(country))return Response.json({error:"Unknown country"},{status:400});
   const {results,errors,warnings}=await collect(country);
   const table="economy_official_series";
