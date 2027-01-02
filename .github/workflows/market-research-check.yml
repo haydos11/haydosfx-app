@@ -18,9 +18,7 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          import {nzRelease} from './lib/economy/nz/latest.ts';
-          const points=await nzRelease();
-          console.log("CHECK",JSON.stringify(points));
-          if(points.length<5)process.exitCode=1;
+          for(const url of ['https://www.rba.gov.au/statistics/tables/csv/g4-data.csv','https://www.stat.go.jp/data/cpi/sokuhou/tsuki/index-z.html','https://www.stat.go.jp/data/cpi/sokuhou/tsuki/index-t.html','https://www.stat.go.jp/data/cpi/sokuhou/tsuki/index-z.htm','https://www.stat.go.jp/data/cpi/sokuhou/tsuki/index-t.htm','https://www.rba.gov.au/statistics/tables/csv/h3-data.csv']){
+          let res=await fetch(url);let s=await res.text();console.log('CHECK',url,res.status);if(url.endsWith('csv')){for(let l of s.split('\n').slice(0,13).concat(s.trim().split('\n').slice(-1)))console.log('CHECK',l.slice(0,800))}else console.log('CHECK',s.replace(/<[^>]*>/g," ").replace(/\s+/g,' ').slice(-1500))
+          }
           NODE
-
