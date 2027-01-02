@@ -40,6 +40,12 @@ export async function countrySeries(code:string,sets:CalendarIndicatorSet,
       return [];
     }):Promise.resolve([] as Point[])
   ]);
+  // Verified ABS bulletins retained when automated access is unavailable.
+  // Do not mix quarterly inflation or the retired retail series into these charts.
+  const snapshots:Record<string,Point[]>={
+    "au-monthly-trimmed-mean-cpi-yoy":[{date:"2026-08-01",value:3.5},{date:"2026-09-01",value:3.6},{date:"2026-10-01",value:3.8}],
+    "au-monthly-household-spending-mom":[{date:"2026-10-01",value:0.1}]
+  };
   const fallback=defs.some(d=>!isCot(d.slug)&&!saved?.has(d.slug))
     ? await Promise.all([loadMultiplierMap(),fetchCalendarRowsForCountry(start,code)]).catch(()=>{
         errors.push({id:"calendar",error:"Calendar unavailable"});
@@ -60,7 +66,14 @@ export async function countrySeries(code:string,sets:CalendarIndicatorSet,
       if(row){
         const card=officialCard(row,def);
         if(card)series.push(card);
-      }else if(fallback){
+      }else if(snapshots[def.slug]){
+        const points=snapshots[def.slug].filter(p=>p.date>=start&&p.date<=end);
+        const last=points.at(-1);
+        if(last){
+          const card={...def,id:def.slug,latest:last.value,latestDate:last.date,points,frequency:"monthly",provider:"ABS · saved bulletin · live feed unavailable"};
+          series.push(card);
+        }
+      }else if(fallback&&!def.slug.includes("cpi")){
         const matched=matchRowsToIndicator(fallback[1],def);
         const raw=buildSeriesFromMatchedRows(matched,def,fallback[0]);
         const card=raw&&calendarCard(raw,end);

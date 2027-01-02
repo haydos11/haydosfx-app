@@ -1,16 +1,18 @@
-type Source={provider?:string;frequency?:string;latestDate:string|null;refreshedAt?:string};
-export function SeriesSource({series:s}:{series:Source}){
-  const d=s.latestDate;
-  if(!d)return null;
-  const period=s.frequency==="quarterly"?"Q"+Math.ceil(Number(d.slice(5,7))/3)+" "+d.slice(0,4)
-    :s.frequency==="monthly"?d.slice(0,7):d;
-  const age=(Date.now()-Date.parse(d))/86400000;
-  const maxAge=s.frequency==="quarterly"?195:s.frequency==="monthly"?95:s.frequency==="daily"?10:s.frequency==="report"?12:45;
-  const label=s.frequency==="report"?"as of":s.frequency==="release"?"released":s.frequency==="daily"?"observed":"period";
-  return <div className="px-2 text-xs text-slate-400">
-    {s.provider??"Calendar"} · {label} {period}
-    {s.refreshedAt&&<span> · checked {s.refreshedAt.slice(0,10)}</span>}
-    {age>maxAge&&<span className="ml-2 text-amber-300">Older reading</span>}
-    {s.refreshedAt&&Date.now()-Date.parse(s.refreshedAt)>86400000&&<span className="ml-2 text-amber-300">Refresh overdue</span>}
+import {describe} from "@/lib/economy/releases";
+
+export function SeriesSource({series:s}:{series:Parameters<typeof describe>[0]}){
+  const info=describe(s);
+  if(!info)return null;
+  const late=s.refreshedAt&&Date.now()-Date.parse(s.refreshedAt)>86400000;
+  return <div className="space-y-1 px-2 pb-3 text-xs leading-5 text-slate-400">
+    <div className="flex flex-wrap gap-x-2 font-medium">
+      <span className="text-slate-100">{info.title}</span>
+      {info.detail&&<span className="text-violet-300">{info.detail}</span>}
+    </div>
+    {info.next&&<div>{info.next}</div>}
+    {s.id.startsWith("eu-")&&s.id.includes("cpi")&&s.latestDate==="2026-11-01"&&Date.now()<Date.parse("2027-01-07")&&<div>Flash estimate due 6 Jan 2027</div>}
+    <div>{s.provider??"Calendar"}{s.refreshedAt&&" · checked "+s.refreshedAt.slice(0,10)}</div>
+    {info.warning&&<div className="text-amber-300">{info.warning}</div>}
+    {late&&<div className="text-amber-300">Refresh overdue</div>}
   </div>;
 }

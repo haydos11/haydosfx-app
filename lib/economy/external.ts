@@ -1,3 +1,4 @@
+import {japanPrices,japanLabour,absLatest} from "./publishers";
 import {nzRelease} from "./nz/latest";
 import {bisValues,csvLine} from "./bis";
 import {fetchFredSeries} from "./fred";
@@ -58,8 +59,27 @@ export function additionalJobs(change:(points:Point[],lag:number,scale?:number)=
       });
     };
   }
+  function jpPrices(tokyo:boolean){
+    return async()=>{
+      const get=await japanPrices(tokyo);
+      const metrics=tokyo?[["0001","tokyo-cpi-yoy"],["0161","tokyo-core-cpi-yoy"]]:
+        [["0001","cpi-yoy"],["0161","core-cpi-yoy"],["0168","cpi-ex-food-energy-yoy"],["0178","cpi-ex-fresh-energy-yoy"],["0001","cpi-mom-nsa"]];
+      const prior=tokyo?[]:await bisValues("LONG_CPI","jp").catch(()=>[]);
+      return metrics.map(([code,slug])=>{
+        const levels=get(code);
+        const changes=change(levels,slug.endsWith("nsa")?1:12).map(p=>({
+          ...p,released:levels.find(q=>q.date===p.date)?.released
+        }));
+        if(changes.length<10)throw Error("Incomplete Japanese CPI data");
+        const old=slug==="cpi-yoy"?prior.filter(p=>p.date<changes[0].date):[];
+        return series("jp-"+slug,"Statistics Bureau of Japan"+(old.length?" · BIS history":""),[...old,...changes]);
+      });
+    };
+  }
   return {
     au:[
+      async()=>[series("au-monthly-trimmed-mean-cpi-yoy","ABS · monthly CPI",[await absLatest(false)])],
+      async()=>[series("au-monthly-household-spending-mom","ABS · household spending",[await absLatest(true)])],
       policy("au","rba-rate"),
       rba("h4","quarterly",{GWPIYP:[["wage-price-index-yoy"]]}),
       rba("g4","monthly",{GCPIAGYPM:[["cpi-yoy"]]}),
@@ -69,7 +89,8 @@ export function additionalJobs(change:(points:Point[],lag:number,scale?:number)=
       fred("au","XTNTVA01AUM664S","monthly",["trade-balance"])
     ],
     nz:[
-      inflation("nz"),policy("nz","rbnz-rate"),
+      inflation("nz"),
+      async()=>[series("nz-cpi-qoq","BIS · CPI index",change(await bisValues("LONG_CPI","nz",true),3),"quarterly")],policy("nz","rbnz-rate"),
       fred("nz","LRUNTTTTNZQ156S","quarterly",["unemployment-rate"]),
       fred("nz","LFEMTTTTNZQ647S","quarterly",["employment-change-qoq",3]),
       fred("nz","SLRTTO01NZQ657S","quarterly",["retail-sales-qoq"]),
@@ -78,9 +99,15 @@ export function additionalJobs(change:(points:Point[],lag:number,scale?:number)=
       nzGrowth
     ],
     jp:[
-      inflation("jp"),policy("jp","boj-rate"),
+      jpPrices(false),jpPrices(true),policy("jp","boj-rate"),
       fred("jp","NGDPRSAXDCJPQ","quarterly",["gdp-qoq",3],["gdp-yoy",12]),
-      fred("jp","LRUNTTTTJPM156S","monthly",["unemployment-rate"]),
+      async()=>{
+        const [s]=await fred("jp","LRUNTTTTJPM156S","monthly",["unemployment-rate"])();
+        const last=await japanLabour().catch(()=>null);
+        if(last&&last.date>=(s.points.at(-1)?.date??"")&&last.released<=new Date().toISOString().slice(0,10))
+          return [series(s.id,"Statistics Bureau of Japan · FRED history",[...s.points,last])];
+        return [s];
+      },
       fred("jp","JPNPRINTO01GYSAM","monthly",["industrial-production-yoy"]),
       fred("jp","JPNSLRTTO01GPSAM","monthly",["retail-sales-mom"]),
       fred("jp","JPNPRINTO01GPSAM","monthly",["industrial-production-mom"]),
@@ -88,7 +115,8 @@ export function additionalJobs(change:(points:Point[],lag:number,scale?:number)=
       fred("jp","XTNTVA01JPM664S","monthly",["trade-balance"])
     ],
     ch:[
-      inflation("ch"),policy("ch","snb-rate"),
+      inflation("ch"),
+      async()=>[series("ch-cpi-mom","BIS · CPI index",change(await bisValues("LONG_CPI","ch",true),1))],policy("ch","snb-rate"),
       fred("ch","CLVMNACSCAB1GQCH","quarterly",["gdp-qoq",3],["gdp-yoy",12]),
       fred("ch","LRUNTTTTCHQ156S","quarterly",["unemployment-rate"]),
       fred("ch","LRUNTTTTCHQ156N","quarterly",["unemployment-rate-nsa"]),

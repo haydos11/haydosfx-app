@@ -27,7 +27,7 @@ export function csvLine(line:string){
   fields.push(value.trim());
   return fields;
 }
-export async function bisValues(topic:"CBPOL"|"LONG_CPI",country:string){
+export async function bisValues(topic:"CBPOL"|"LONG_CPI",country:string,index=false){
   const url="https://data.bis.org/static/bulk/WS_"+topic+"_csv_col.zip";
   const response=await fetch(url,{next:{revalidate:14400},signal:AbortSignal.timeout(22000)});
   if(!response.ok)throw new Error("BIS "+response.status);
@@ -36,7 +36,7 @@ export async function bisValues(topic:"CBPOL"|"LONG_CPI",country:string){
   const price=topic==="LONG_CPI";
   const series=lines.slice(1).find(l=>{
     const head=csvLine(l.slice(0,120));
-    return head[0]===(price?"M":"D")&&head[2]===country.toUpperCase()&&(!price||head[4]==="771");
+    return head[0]===(price?"M":"D")&&head[2]===country.toUpperCase()&&(!price||head[4]===(index?"628":"771"));
   });
   if(!series)throw new Error("Missing BIS observations");
   const row=csvLine(series);

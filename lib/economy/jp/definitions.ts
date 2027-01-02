@@ -14,7 +14,7 @@ export const JP_CALENDAR_SETS: CalendarIndicatorSet = {
     },
     {
       slug: "jp-core-cpi-yoy",
-      label: "Core CPI (YoY)",
+      label: "Core CPI excl. fresh food (YoY)",
       units: "pct",
       decimals: 1,
       preferred: true,
@@ -94,6 +94,7 @@ export const JP_CALENDAR_SETS: CalendarIndicatorSet = {
   ],
 
   prices: [
+    {slug:"jp-cpi-ex-fresh-energy-yoy",label:"CPI excl. fresh food and energy (YoY)",units:"pct",decimals:1},
     {
       slug: "jp-cpi-yoy",
       label: "CPI (YoY)",
@@ -103,24 +104,24 @@ export const JP_CALENDAR_SETS: CalendarIndicatorSet = {
     },
     {
       slug: "jp-core-cpi-yoy",
-      label: "Core CPI (YoY)",
+      label: "Core CPI excl. fresh food (YoY)",
       units: "pct",
       decimals: 1,
       exactNames: ["Core CPI y/y"],
     },
     {
       slug: "jp-cpi-ex-food-energy-yoy",
-      label: "CPI Ex Food & Energy (YoY)",
+      label: "CPI excl. food (except alcohol) and energy (YoY)",
       units: "pct",
       decimals: 1,
       exactNames: ["CPI excl. Food and Energy y/y"],
     },
     {
-      slug: "jp-cpi-mom-sa",
-      label: "CPI (MoM, SA)",
+      slug: "jp-cpi-mom-nsa",
+      label: "CPI (MoM, unadjusted)",
       units: "pct",
       decimals: 1,
-      exactNames: ["CPI s.a. m/m"],
+      
     },
     {
       slug: "jp-tokyo-cpi-yoy",

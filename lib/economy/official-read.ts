@@ -22,7 +22,8 @@ export function officialCard(row:Saved,def:CalendarIndicatorDef){
     "nz-gdp-qoq":"Real GDP (expenditure, QoQ)",
     "ch-retail-sales-yoy":"Retail volume (YoY, SA)","jp-retail-sales-yoy":"Retail volume (YoY, SA)",
     "uk-gdp-mom":"Monthly output (GVA MoM)",
-    "eu-cpi-yoy":"HICP (YoY)","eu-core-cpi-yoy":"Core HICP (YoY)",
+    "eu-cpi-mom":"HICP (MoM)","eu-core-cpi-mom":"Core HICP (MoM)",
+    "ca-core-cpi-mom":"Core CPI (CPIX MoM)","eu-cpi-yoy":"HICP (YoY)","eu-core-cpi-yoy":"Core HICP (YoY)",
     "ca-housing-starts":"Housing starts (SAAR)",
     "ca-core-cpi-yoy":"Core CPI (CPIX YoY)"
   };

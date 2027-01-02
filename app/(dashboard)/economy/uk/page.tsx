@@ -93,6 +93,7 @@ function withTrimmedLatest(series: CardSeries, visibleStart: string): CardSeries
 }
 
 export default function UkEconomyPage() {
+  const [view,setView] = useState("core");
   const [entries, setEntries] = useState<CardSeries[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [range, setRange] = useState<Range>(DEFAULT_RANGE);
@@ -107,7 +108,7 @@ export default function UkEconomyPage() {
     (async () => {
       try {
         const res = await fetch(
-          `/api/economy?country=gb&set=core&start=${fetchStart}`,
+          `/api/economy?country=gb&set=${view}&start=${fetchStart}`,
           { cache: "no-store" }
         );
 
@@ -137,7 +138,7 @@ export default function UkEconomyPage() {
     return () => {
       cancelled = true;
     };
-  }, [fetchStart, visibleStart]);
+  }, [fetchStart, visibleStart, view]);
 
   return (
     <div className="w-full space-y-4">
@@ -145,8 +146,8 @@ export default function UkEconomyPage() {
         <div>
           <h1 className="text-2xl font-semibold text-white">UK Economy Snapshot</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Official figures show the period measured. Policy rates use the last observation each month.
-            CFTC figures show positioning dates. Calendar figures show release dates.
+            Release dates show when the news came out. Charts track the period measured.
+            First seen means the day the app detected a new reading.
           </p>
         </div>
 
@@ -161,6 +162,14 @@ export default function UkEconomyPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
+        {[["core","Overview"],["prices","Inflation"]].map(([key,label])=>(
+          <button key={key} type="button" aria-pressed={view===key}
+            onClick={()=>{if(view!==key){setEntries([]);setView(key)}}}
+            className={"rounded-md px-3 py-1.5 text-sm font-medium "+(view===key?"bg-violet-600 text-white":"bg-white/5 text-slate-300")}>
+            {label}
+          </button>
+        ))}
+        <span className="mx-1 border-l border-white/15" />
         {RANGES.map((r) => (
           <button
             key={r}
@@ -185,7 +194,7 @@ export default function UkEconomyPage() {
             <EconCard
             title={s.label}
             latest={s.latest}
-            latestDate={s.latestDate}
+            latestDate={null}
             units={s.units}
             decimals={s.decimals}
             points={s.points}

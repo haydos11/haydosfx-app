@@ -126,13 +126,6 @@ export const CA_CALENDAR_SETS: CalendarIndicatorSet = {
       exactNames: ["Core CPI m/m"],
     },
     {
-      slug: "ca-common-cpi-yoy",
-      label: "Common CPI (YoY)",
-      units: "pct",
-      decimals: 1,
-      exactNames: ["Common CPI y/y"],
-    },
-    {
       slug: "ca-median-cpi-yoy",
       label: "Median CPI (YoY)",
       units: "pct",

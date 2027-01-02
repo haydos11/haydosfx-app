@@ -13,11 +13,11 @@ export const AU_CALENDAR_SETS: CalendarIndicatorSet = {
       exactNames: ["CPI y/y"],
     },
     {
-      slug: "au-trimmed-mean-cpi-yoy",
-      label: "Trimmed Mean CPI (YoY)",
+      slug: "au-monthly-trimmed-mean-cpi-yoy",
+      label: "Trimmed mean CPI (monthly YoY)",
       units: "pct",
       decimals: 1,
-      exactNames: ["RBA Trimmed Mean CPI y/y"],
+      
     },
     {
       slug: "au-gdp-qoq",
@@ -58,11 +58,11 @@ export const AU_CALENDAR_SETS: CalendarIndicatorSet = {
       exactNames: ["RBA Interest Rate Decision"],
     },
     {
-      slug: "au-retail-sales-mom",
-      label: "Retail Sales (MoM)",
+      slug: "au-monthly-household-spending-mom",
+      label: "Household spending (MoM, SA)",
       units: "pct",
       decimals: 1,
-      exactNames: ["Retail Sales m/m"],
+      
     },
     {
       slug: "au-manufacturing-pmi",
@@ -112,11 +112,11 @@ export const AU_CALENDAR_SETS: CalendarIndicatorSet = {
       exactNames: ["CPI q/q"],
     },
     {
-      slug: "au-trimmed-mean-cpi-yoy",
-      label: "Trimmed Mean CPI (YoY)",
+      slug: "au-monthly-trimmed-mean-cpi-yoy",
+      label: "Trimmed mean CPI (monthly YoY)",
       units: "pct",
       decimals: 1,
-      exactNames: ["RBA Trimmed Mean CPI y/y"],
+      
     },
     {
       slug: "au-trimmed-mean-cpi-qoq",
@@ -157,11 +157,11 @@ export const AU_CALENDAR_SETS: CalendarIndicatorSet = {
       exactNames: ["GDP y/y"],
     },
     {
-      slug: "au-retail-sales-mom",
-      label: "Retail Sales (MoM)",
+      slug: "au-monthly-household-spending-mom",
+      label: "Household spending (MoM, SA)",
       units: "pct",
       decimals: 1,
-      exactNames: ["Retail Sales m/m"],
+      
     },
     {
       slug: "au-building-approvals-mom",
