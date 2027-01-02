@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 27
     steps:
-      - name: Update all seven economies and report coverage
+      - name: Update Economy indicators and report coverage
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         shell: bash
@@ -24,6 +24,11 @@ jobs:
           set -euo pipefail
           test -n "$CRON_SECRET"
           failed=0
+          if ! curl -fsS --retry 2 --max-time 22 https://www.bls.gov/feed/cpi.rss -o "$RUNNER_TEMP/cpi.xml" || ! curl -fsS --max-time 45 \
+            -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/xml" \
+            --data-binary "@$RUNNER_TEMP/cpi.xml" "https://app.haydosfx.com/api/cron/economy?country=us" | jq -er '"CHECK US bulletin \(.released) \(.updated) updates", .ok'; then
+            failed=1
+          fi
           for country in uk eu ca au nz jp ch; do
             if ! curl -sS --fail-with-body --retry 1 --retry-delay 12 --max-time 95 -X POST \
               -H "Authorization: Bearer $CRON_SECRET" \
@@ -69,6 +74,9 @@ jobs:
           }
           const us=await fetch("https://app.haydosfx.com/api/economy?country=us&set=core&start=2022-01-01");
           const data=await us.json();
+          for(const s of data.series.filter(s=>s.id.includes("cpi_"))){
+            console.log("CHECK BLS",s.id,s.provider,s.latest,s.points.at(-1)?.released);
+          }
           const ids=data.series?.map(s=>s.id)||[];
           console.log("CHECK coverage US",ids.join(","));
           console.log("CHECK US",us.status,data.meta?.source,ids.includes("philly_manufacturing"),ids.includes("retail_nominal_mom"));
