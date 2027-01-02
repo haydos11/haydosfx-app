@@ -24,7 +24,7 @@ jobs:
           urls=list(dict.fromkeys(re.findall(r'[^"<>\s]+\.xlsx',s)))
           print("CHECK",str(urls)[:900])
           for u in urls:
-           if not 'volume' in u.lower() and not 'chain' in u.lower():continue
+           if not u.endswith('2026-quarter.xlsx'):continue
            if not u.startswith('http') and not u.startswith('/'):continue
            z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(urllib.parse.urljoin(url,u)).read()))
            print("CHECK",re.findall(r'<sheet name="([^"]+)"',z.read('xl/workbook.xml').decode())[:20])
@@ -38,7 +38,7 @@ jobs:
               if v:d[col.get('r')]=st[int(v)] if col.get('t')=='s' else v
              return str(d)
             hdr=' '.join(map(fmt,rows[:11]))
-            if 'expenditure' in hdr.lower() or path.endswith('/sheet1.xml'):print('META',path,hdr[:820],str([fmt(x)[:120] for x in rows[-8:]])[:300])
+            if True:print('META',path,hdr[:820],str([fmt(x)[:120] for x in rows[-8:]])[:300])
            break
           PY
 
