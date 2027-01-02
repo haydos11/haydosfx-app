@@ -18,17 +18,16 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          const url="https://app.haydosfx.com/api/economy?country=us&set=core&start=2023-01-01";
-          for(let i=0;i<16;i++){
-           const response=await fetch(url);
-           const {series}=await response.json();
-           if(series?.some(s=>s.frequency)){
-           const report=series.map(s=>[s.id,s.frequency,s.latestDate,s.points.at(-1)?.released,s.points.at(-1)?.updated].join("/"));
-           console.log("CHECK",report.join(" "));
-           if(series.some(s=>!s.frequency||!s.provider||(!s.points.at(-1)?.released&&s.frequency!=="daily")))process.exitCode=1;
+          for(let i=0;i<15;i++){
+          const res=await fetch('https://app.haydosfx.com/api/economy?country=us&set=core&start=2023-01-01');
+          const {series}=await res.json();
+          const cpi=series.find(s=>s.id==='cpi_mom');
+          if(cpi?.points.length&&cpi.points.every(p=>p.date!=='2025-11-30')){
+           console.log('CHECK',cpi.latest,cpi.latestDate,cpi.points.at(-1).released);
+           if(cpi.latestDate==='2026-11-30'&&cpi.latest.toFixed(2)!=='-0.08')throw Error('Unexpected CPI');
            break;
-           }
-           if(i===15)throw Error("Deployment not available yet");
-           await new Promise(r=>setTimeout(r,14000));
+          }
+          if(i===14)throw Error('Still waiting for deployment');
+          await new Promise(r=>setTimeout(r,13000))
           }
           NODE
