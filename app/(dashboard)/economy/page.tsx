@@ -21,6 +21,7 @@ function Card({ href, title, subtitle }: CardProps) {
 export default function EconomyHub() {
   return (
     <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <Card href="/economy/macro" title="Policy & markets" subtitle="Votes, bond spreads, surprises and China" />
       <Card
         href="/economy/us"
         title="United States"

@@ -39,7 +39,7 @@ export async function POST(req:Request){
     const saved=await supabaseAdmin.from(table).upsert(writes,{onConflict:"id"});
     if(saved.error)return Response.json({error:"Storage write failed"},{status:503});
   }
-  const expected:Record<string,number>={uk:20,eu:18,ca:20,au:20,nz:12,jp:18,ch:12};
+  const expected:Record<string,number>={uk:19,eu:18,ca:20,au:20,nz:12,jp:18,ch:12};
   const ok=writes.length+warnings.length===expected[country]&&!errors.length;
   return Response.json({ok,country,updated:writes.length,errors,warnings},{status:ok?200:503});
 }

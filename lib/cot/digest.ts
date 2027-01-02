@@ -1,3 +1,4 @@
+import {policyAsOf} from "@/lib/economy/policy";
 import { readSnapshot } from "./read-snapshot";
 import type { Periods } from "./periods";
 import crypto from "crypto";
@@ -309,10 +310,11 @@ export async function generateDigest({
   const basket=suppliedBasket??live.find(r=>r.code==="USD"&&r.date===dateToUse);
   const periodSource = periodRows ?? live.filter(r=>r.code!=="USD"&&
     r.date===dateToUse && rows.some(a=>a.asset_code===r.code));
+  const policy=policyAsOf(dateToUse);
   const windows = periodSource.map(r=>({code:r.code,periods:r.periods})).sort((a,b)=>a.code.localeCompare(b.code));
   const inputHash = sha1(
     stableStringify({
-      analysisDate: dateToUse, windows, basket:basket??null, crossSelection: 1,
+      analysisDate: dateToUse, windows, basket:basket??null, crossSelection: 1, policy,
       promptVersion: ANALYSIS_PROMPT_VERSION,
       digestVersion: DIGEST_VERSION,
       rows: rows.map((row) => ({
@@ -344,7 +346,7 @@ export async function generateDigest({
 
   const instructions = [
     "You are a senior macro FX strategist writing an internal desk digest.",
-    "Use only the provided cached per-currency analyses.",
+    "Use only the supplied analyses, positioning and dated policy evidence. In the broad view mention a relevant decision or split once if it qualifies a cross comparison. Cite the date. Never infer causation, live pricing or trade instructions. Omit policy if empty.",
     "Do not invent data or mention missing currencies unless the evidence is present.",
     "Separate the prior report change from the exact seven-day change. Highlight divergences. Use positioning dates, never assume fixed reporting gaps. Avoid claims about missing weekly data, acceleration across uneven gaps or unverified price reactions.",
     "Prioritise relative strength, crowding risks, and broad USD implications.",
@@ -369,6 +371,7 @@ export async function generateDigest({
     "",
     "Dated changes (authoritative where available):", JSON.stringify(windows??[]),
     "Inferred USD, authoritative. Use usdDirectional and period usd fields in dollars. Describe breadth. Respect neutral moves below 0.05%. Never count USD as an eighth independent report.",JSON.stringify(basket??null),
+    "Past policy decisions (rates in %, change in bp): "+JSON.stringify(policy),
     "Cached analyses JSON:",
     "```json",
     JSON.stringify(compactRows, null, 2),
@@ -545,3 +548,4 @@ export async function postDigestToDiscord({
   if (error) throw error;
   return data as DigestRow;
 }
+

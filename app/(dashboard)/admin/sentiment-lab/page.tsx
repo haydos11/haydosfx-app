@@ -1,6 +1,7 @@
 "use client";
 
 import { BarChart3, Brain, LayoutPanelTop, Sparkles } from "lucide-react";
+import MacroPanel from "@/components/economy/MacroPanel";
 import RiskSentimentLab from "./components/RiskSentimentLab";
 
 function SummaryTile({
@@ -109,6 +110,10 @@ export default function AdminSentimentLabPage() {
         </div>
       </section>
 
+      <details className="rounded-xl border border-white/10 p-4">
+        <summary className="cursor-pointer mb-3">Macro context · policy, spreads, surprises and China</summary>
+        <MacroPanel/>
+      </details>
       <SectionShell
         title="Risk Sentiment Lab"
         subtitle="Full-width experimental view for layout, interaction, and AI-guided interpretation."

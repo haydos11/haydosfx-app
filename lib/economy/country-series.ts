@@ -31,10 +31,12 @@ export async function countrySeries(code:string,sets:CalendarIndicatorSet,
     [["oecd-business","Business confidence index"],["oecd-consumer","Consumer confidence index"]];
   const defs=list.filter(d=>!d.slug.endsWith("-pmi"));
   const extra:Record<string,[string,string,boolean?][]>={
-    uk:[["services-cpi-yoy","Services CPI (YoY)"],["total-pay-yoy","Total pay incl. bonuses, excl. arrears (3m YoY)"],["claimant-change","Claimant count change (MoM)",true],["employment-change","Employment change (3m vs prior 3m)",true],["gdp-qoq","Real GDP (QoQ)"]],
+    uk:[["services-cpi-yoy","Services CPI (YoY)"],["total-pay-yoy","Total pay incl. bonuses, excl. arrears (3m YoY)"],["employment-change","Employment change (3m vs prior 3m)",true],["gdp-qoq","Real GDP (QoQ)"]],
     eu:[["gdp-yoy","Real GDP (YoY)"]],
     ca:[["full-time-employment-change","Full-time employment change",true],["part-time-employment-change","Part-time employment change",true],["gdp-qoq","Real GDP (QoQ)"],["participation-rate","Participation rate"]],
     au:[["full-time-employment-change","Full-time employment change",true],["participation-rate","Participation rate"],["cpi-mom","CPI (MoM)"],["dwelling-approvals-mom","Dwelling approvals (MoM)"],["commodity-prices","RBA commodity price index (SDR)",true]],
+    jp:[["tokyo-cpi-yoy","Tokyo CPI (YoY)"],["gdp-yoy","Real GDP (YoY)"]],
+    ch:[["industrial-production-yoy","Industrial production (YoY)"],["gdp-yoy","Real GDP (YoY)"]],
     nz:[["participation-rate","Participation rate"]]
   };
   for(const [key,label,level] of extra[prefix]??[]){

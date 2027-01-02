@@ -37,7 +37,6 @@ function series(id:string,provider:string,points:Point[],frequency:Frequency="mo
   return {id,provider,points:[...unique.values()],frequency};
 }
 const onsPaths={
-  claims:"employmentandlabourmarket/peoplenotinwork/outofworkbenefits",
   jobs:"employmentandlabourmarket/peopleinwork/employmentandemployeetypes",
   qna:"economy/grossdomesticproductgdp",
   ppi:"economy/inflationandpriceindices",
@@ -50,7 +49,7 @@ const onsPaths={
 };
 function ons(dataset:keyof typeof onsPaths,code:string,slug:string,transform?:(p:Point[])=>Point[]):Job{
   return async()=>{
-    const url="https://www.ons.gov.uk/"+onsPaths[dataset]+"/timeseries/"+code+"/"+(["wages","claims","jobs"].includes(dataset)?"lms":dataset)+"/data";
+    const url="https://www.ons.gov.uk/"+onsPaths[dataset]+"/timeseries/"+code+"/"+(["wages","jobs"].includes(dataset)?"lms":dataset)+"/data";
     const data=await (await request(url)).json() as {description?:{releaseDate?:string;nextRelease?:string};quarters:{date:string;value:string}[];months:{date:string;value:string}[]};
     const points=(dataset==="qna"?data.quarters:data.months).flatMap(row=>{
       const [year,m]=row.date.split(" ");
@@ -139,7 +138,6 @@ const jobs:Record<string,Job[]>={
   ...additionalJobs(change,series),
   uk:[
     ons("mm23","d7nn","services-cpi-yoy"),ons("wages","kac3","total-pay-yoy"),
-    ons("claims","bcjd","claimant-change",p=>change(p,1,1000)),
     ons("jobs","mgrz","employment-change",p=>change(p,3,1000)),
     ons("qna","ihyq","gdp-qoq"),
     ons("ppi","ghip","ppi-input-yoy",p=>change(p,12)),
