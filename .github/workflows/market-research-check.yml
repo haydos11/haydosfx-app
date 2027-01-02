@@ -17,8 +17,12 @@ jobs:
           node-version: 24
       - name: Inspect public series
         run: |
+          sed -i -E 's@from "(\./[^"]+)"@from "\1.ts"@g' lib/economy/{external,official}.ts
           node --input-type=module <<'NODE'
-          await Promise.allSettled(['https://www.stat.go.jp/data/cpi/2025/csv/zmi2025aa.csv','https://www.stat.go.jp/data/cpi/2025/csv/tmi2025aa.csv','https://www.rba.gov.au/statistics/tables/','https://data.api.abs.gov.au/rest/dataflow/ABS?format=json','https://api.data.abs.gov.au/dataflow/ABS','https://explore.data.abs.gov.au/rest/dataflow/ABS','https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release'].map(async url=>{
-          let res=await fetch(url,{headers:{"User-Agent":"HaydosFX Economic Data/1.0 (https://app.haydosfx.com)"}});let s=new TextDecoder(url.includes('jp/')?'shift_jis':'utf8').decode(await res.arrayBuffer());console.log("CHECK",url,res.status,url.endsWith('csv')?JSON.stringify(s.trim().split('\n').map(l=>l.slice(0,88)).slice(-35)):url.includes('rba')?JSON.stringify(s.split('\n').filter(l=>/G4|trimmed mean|G5|spending/i.test(l)).slice(-10)):JSON.stringify(s.match(/.{0,40}(?:CPI|MHSI).{0,45}/gi)?.slice(0,16))||s.slice(0,160))
-          }))
+          import {csvLine} from "./lib/economy/bis.ts";
+          import {collect} from "./lib/economy/official.ts";
+          const res=await fetch("https://www.stat.go.jp/data/cpi/2025/csv/zmi2025aa.csv");
+          const rows=new TextDecoder("shift_jis").decode(await res.arrayBuffer()).trim().split("\n").map(csvLine);
+          console.log("CHECK",JSON.stringify(rows[1].map((x,i)=>[x,i,rows[2][i],rows.at(-1)[i],rows.at(-13)[i]]).filter(([x])=>/all items/i.test(x))));
+          await Promise.all(["uk","eu","ca","nz","ch"].map(async country=>{const x=await collect(country);console.log("CHECK",country,JSON.stringify(x.errors),JSON.stringify(x.results.filter(s=>/cpi|retail|gdp|marginal/.test(s.id)).map(s=>[s.id,s.points.at(-1)])))}))
           NODE

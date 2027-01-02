@@ -1,6 +1,6 @@
 import {additionalJobs} from "./external";
 // Provider dates are observation periods. They are never calendar release timestamps.
-type Point = { date: string; value: number };
+type Point = { date: string; value: number; released?:string; nextRelease?:string };
 type Frequency = "daily" | "monthly" | "quarterly";
 type Output = {id:string; provider:string; frequency:Frequency; points:Point[]};
 type Job = () => Promise<Output[]>;
@@ -46,13 +46,21 @@ const onsPaths={
 function ons(dataset:keyof typeof onsPaths,code:string,slug:string,transform?:(p:Point[])=>Point[]):Job{
   return async()=>{
     const url="https://www.ons.gov.uk/"+onsPaths[dataset]+"/timeseries/"+code+"/"+(dataset==="wages"?"lms":dataset)+"/data";
-    const data=await (await request(url)).json() as {months:{date:string;value:string}[]};
+    const data=await (await request(url)).json() as {description?:{releaseDate?:string;nextRelease?:string};months:{date:string;value:string}[]};
     const points=data.months.flatMap(row=>{
       const [year,m]=row.date.split(" ");
       const n="JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ").indexOf(m)+1;
       return n?point(year+"-"+String(n).padStart(2,"0")+"-01",row.value):[];
     });
-    return [series("uk-"+slug,"ONS · "+code.toUpperCase(),transform?transform(points):points)];
+    const output=series("uk-"+slug,"ONS · "+code.toUpperCase(),transform?transform(points):points);
+    const last=output.points.at(-1);
+    const release=data.description?.releaseDate?.slice(0,10);
+    const next=Date.parse((data.description?.nextRelease??"")+" UTC");
+    if(last&&release&&release>=last.date&&release<=today()){
+      last.released=release;
+      if(Number.isFinite(next))last.nextRelease=new Date(next).toISOString().slice(0,10);
+    }
+    return [output];
   };
 }
 function euro(slug:string,query:string,quarterly=false):Job{
@@ -83,8 +91,9 @@ function rate(slug:string,provider:string,url:string,ecb=false):Job{
 function ecb(slug:string,id:string){
   return rate("eu-ecb-"+slug,"ECB · "+id,"https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR."+id+".LEV?format=csvdata&startPeriod=2015-01-01",true);
 }
-type StatRow={object?:{vectorId:number;vectorDataPoint?:{refPer:string;value:number|null}[]}};
+type StatRow={object?:{vectorId:number;vectorDataPoint?:{refPer:string;value:number|null;releaseTime?:string}[]}};
 const vectors:Record<number,[string,number?,number?][]> = {
+  52300157:[["housing-starts"]],
   1446859483:[["retail-sales-mom",1]],
   87008984:[["trade-balance"]],
   41690973:[["cpi-yoy",12],["cpi-mom",1]],
@@ -103,8 +112,13 @@ async function statcan(){
     const obj=row.object;
     if(!obj?.vectorDataPoint||!vectors[obj.vectorId])return [];
     const values=obj.vectorDataPoint.flatMap(p=>point(month(p.refPer),p.value));
-    return vectors[obj.vectorId].map(([slug,lag,scale])=>series("ca-"+slug,"Statistics Canada · v"+obj.vectorId,
-      lag?change(values,lag,scale):slug==="trade-balance"?values.map(p=>({...p,value:Math.round(p.value*1e6)})):values,slug==="gdp-qoq"?"quarterly":"monthly"));
+    return vectors[obj.vectorId].map(([slug,lag,scale])=>{const out=series("ca-"+slug,"Statistics Canada · v"+obj.vectorId,
+      lag?change(values,lag,scale):["trade-balance","housing-starts"].includes(slug)?values.map(p=>({...p,value:Math.round(p.value*(slug==="housing-starts"?1000:1e6))})):values,slug==="gdp-qoq"?"quarterly":"monthly");
+      const last=out.points.at(-1);
+      const stamp=obj.vectorDataPoint?.find(p=>month(p.refPer)===last?.date)?.releaseTime?.slice(0,10);
+      if(last&&stamp&&stamp>=last.date&&stamp<=today())last.released=stamp;
+      return out;
+    });
   });
 }
 function boc(code:string,slug:string,lag?:number):Job{
@@ -120,6 +134,9 @@ const jobs:Record<string,Job[]>={
   ...additionalJobs(change,series),
   uk:[
     ons("mm23","d7g7","cpi-yoy"),ons("mm23","dko8","core-cpi-yoy"),
+    ons("mm23","d7oe","cpi-mom"),ons("mm23","dkc6","core-cpi-mom",p=>change(p,1)),
+    ons("mm23","l55o","cpih-yoy"),
+    ons("mgdp","ecyx","gdp-yoy",p=>change(p,12)),
     ons("mgdp","ecyx","gdp-mom"),ons("lms","mgsx","unemployment-rate"),
     ons("wages","kai9","average-earnings-regular-yoy"),
     ons("drsi","j5ek","retail-sales-mom",p=>change(p,1)),
@@ -130,13 +147,18 @@ const jobs:Record<string,Job[]>={
     euro("trade-balance","ei_etea_m?stk_flow=BAL_RT&unit=MIO-EUR-SA&partner=EXT_EA21&indic=ET-T"),
     euro("cpi-yoy","prc_hicp_minr?coicop18=TOTAL&unit=RCH_A"),
     euro("core-cpi-yoy","prc_hicp_minr?coicop18=TOT_X_NRG_FOOD&unit=RCH_A"),
+    euro("cpi-mom","prc_hicp_minr?coicop18=TOTAL&unit=RCH_M"),
+    euro("core-cpi-mom","prc_hicp_minr?coicop18=TOT_X_NRG_FOOD&unit=RCH_M"),
+    euro("gdp-yoy","namq_10_gdp?na_item=B1GQ&s_adj=SCA&unit=CLV_PCH_SM",true),
+    euro("retail-sales-yoy","sts_trtu_m?indic_bt=VOL_SLS&unit=PCH_SM&nace_r2=G47&s_adj=CA"),
+    ecb("marginal-lending-rate","MLFR"),
     euro("gdp-qoq","namq_10_gdp?na_item=B1GQ&s_adj=SCA&unit=CLV_PCH_PRE",true),
     euro("unemployment-rate","une_rt_m?sex=T&unit=PC_ACT&age=TOTAL&s_adj=SA"),
     euro("industrial-production-mom","sts_inpr_m?indic_bt=PRD&unit=PCH_PRE&nace_r2=B-D&s_adj=SCA"),
     euro("retail-sales-mom","sts_trtu_m?indic_bt=VOL_SLS&unit=PCH_PRE&nace_r2=G47&s_adj=SCA"),
     ecb("rate","MRR_FR"),ecb("deposit-rate","DFR")
   ],
-  ca:[statcan,boc("V39079","boc-rate"),boc("V41693242","core-cpi-yoy",12),boc("CPI_TRIM","trimmed-cpi-yoy"),boc("CPI_MEDIAN","median-cpi-yoy"),boc("CPI_COMMON","common-cpi-yoy")]
+  ca:[statcan,boc("V39079","boc-rate"),boc("V41693242","core-cpi-yoy",12),boc("CPI_TRIM","trimmed-cpi-yoy"),boc("CPI_MEDIAN","median-cpi-yoy"),boc("V41693242","core-cpi-mom",1)]
 };
 export async function collect(country:string){
   const results:Output[]=[];
