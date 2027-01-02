@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { SurveySources } from "@/components/economy/SurveySources";
 import { EconCard } from "@/components/economy/EconCard";
 
 type Point = { date: string; value: number };
@@ -147,6 +148,7 @@ export default function UsEconomyPage() {
       {err && <div className="text-red-400">{err}</div>}
 
       {/* grid */}
+      <SurveySources country="us" />
       <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4">
         {entries.map((s, idx) => (
           <EconCard
@@ -164,3 +166,4 @@ export default function UsEconomyPage() {
     </div>
   );
 }
+

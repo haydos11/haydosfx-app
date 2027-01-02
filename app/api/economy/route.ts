@@ -27,176 +27,10 @@ type Def = {
   transform?: TransformParam;
 };
 
-async function handleCalendarCountry(
-  country: string,
-  setName: string,
-  start: string,
-  end: string
-): Promise<NextResponse | null> {
-  try {
-    if (country === "gb" || country === "uk") {
-      const { series, errors } = await getUkCalendarSeries({ start, end, setName });
-
-      if (series.length === 0) {
-        return NextResponse.json(
-          {
-            error: "All UK series failed",
-            errors,
-            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-          },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json({
-        series,
-        errors,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      });
-    }
-
-    if (country === "au") {
-      const { series, errors } = await getAuCalendarSeries({ start, end, setName });
-
-      if (series.length === 0) {
-        return NextResponse.json(
-          {
-            error: "All AU calendar series failed",
-            errors,
-            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-          },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json({
-        series,
-        errors,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      });
-    }
-
-    if (country === "eu") {
-      const { series, errors } = await getEuCalendarSeries({ start, end, setName });
-
-      if (series.length === 0) {
-        return NextResponse.json(
-          {
-            error: "All EU series failed",
-            errors,
-            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-          },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json({
-        series,
-        errors,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      });
-    }
-
-    if (country === "jp") {
-      const { series, errors } = await getJpCalendarSeries({ start, end, setName });
-
-      if (series.length === 0) {
-        return NextResponse.json(
-          {
-            error: "All JP calendar series failed",
-            errors,
-            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-          },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json({
-        series,
-        errors,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      });
-    }
-
-    if (country === "ca") {
-      const { series, errors } = await getCaCalendarSeries({ start, end, setName });
-
-      if (series.length === 0) {
-        return NextResponse.json(
-          {
-            error: "All CA series failed",
-            errors,
-            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-          },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json({
-        series,
-        errors,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      });
-    }
-
-    if (country === "ch" || country === "chf") {
-      const { series, errors } = await getChCalendarSeries({ start, end, setName });
-
-      if (series.length === 0) {
-        return NextResponse.json(
-          {
-            error: "All CH calendar series failed",
-            errors,
-            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-          },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json({
-        series,
-        errors,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      });
-    }
-
-    if (country === "nz" || country === "nzd") {
-      const { series, errors } = await getNzCalendarSeries({ start, end, setName });
-
-      if (series.length === 0) {
-        return NextResponse.json(
-          {
-            error: "All NZ calendar series failed",
-            errors,
-            meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-          },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json({
-        series,
-        errors,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      });
-    }
-
-    return null;
-  } catch (err) {
-    const label =
-      country === "gb" || country === "uk"
-        ? "UK"
-        : country.toUpperCase();
-
-    return NextResponse.json(
-      {
-        error: err instanceof Error ? err.message : `${label} calendar fetch failed`,
-        meta: { country, set: setName, start, end, source: "official + COT + calendar" },
-      },
-      { status: 500 }
-    );
-  }
-}
+const loaders:Record<string,typeof getUkCalendarSeries>={
+  gb:getUkCalendarSeries,uk:getUkCalendarSeries,eu:getEuCalendarSeries,ca:getCaCalendarSeries,
+  au:getAuCalendarSeries,nz:getNzCalendarSeries,jp:getJpCalendarSeries,ch:getChCalendarSeries
+};
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(req.url);
@@ -205,8 +39,17 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const start = searchParams.get("start") || "1990-01-01";
   const end = searchParams.get("end") || new Date().toISOString().slice(0, 10);
 
-  const calendarResponse = await handleCalendarCountry(country, setName, start, end);
-  if (calendarResponse) return calendarResponse;
+  if(Object.hasOwn(loaders,country)){
+    try{
+      const {series,errors}=await loaders[country]({start,end,setName});
+      const failed=!series.length&&errors.length>0;
+      return NextResponse.json({series,errors,meta:{country,set:setName,start,end,source:"official + COT"}},
+        {status:failed?502:200});
+    }catch(e){
+      const invalid=e instanceof Error&&e.message==="Unknown indicator set";
+      return NextResponse.json({error:invalid?"Unknown indicator set":"Economic data unavailable"},{status:invalid?400:502});
+    }
+  }
 
   const sets = COUNTRY_SETS[country as keyof typeof COUNTRY_SETS];
   if (!sets) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { SeriesSource } from "@/components/economy/SeriesSource";
+import { SurveySources } from "@/components/economy/SurveySources";
 import { EconCard } from "@/components/economy/EconCard";
 
 type Point = { date: string; value: number };
@@ -133,6 +134,11 @@ export default function NzEconomyPage() {
     };
   }, [fetchStart, visibleStart, view]);
 
+  // Do not present delayed survey data as current activity.
+  const delayed=entries.filter(s=>(s.id.includes("-oecd-")||s.id.endsWith("-confidence"))&&
+    s.latestDate&&Date.now()-Date.parse(s.latestDate)>95*86400000);
+  const current=entries.filter(s=>!delayed.includes(s));
+
   return (
     <div className="w-full space-y-4">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
@@ -181,8 +187,9 @@ export default function NzEconomyPage() {
 
       {err && <div className="text-red-400">{err}</div>}
 
+      {view==="core"&&<SurveySources country="nz" />}
       <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4">
-        {entries.map((s) => (
+        {current.map((s) => (
           <div className="min-w-0 space-y-1" key={s.id+range}>
             <EconCard
             title={s.label}
@@ -196,6 +203,13 @@ export default function NzEconomyPage() {
           </div>
         ))}
       </div>
+      {delayed.length>0&&<details className="rounded-xl border border-amber-300/20 px-4 py-3">
+        <summary className="cursor-pointer text-sm text-amber-200">Delayed surveys · {delayed.map(s=>s.label+" ("+s.latestDate?.slice(0,7)+")").join(", ")}</summary>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          {delayed.map(s=><EconCard key={s.id+range} title={s.label+" · historical"} latest={s.latest}
+            releaseInfo={<SeriesSource series={s}/>} units={s.units} decimals={s.decimals} points={s.points}/>)}
+        </div>
+      </details>}
     </div>
   );
 }

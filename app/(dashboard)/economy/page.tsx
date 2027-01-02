@@ -29,37 +29,37 @@ export default function EconomyHub() {
       <Card
         href="/economy/uk"
         title="United Kingdom"
-        subtitle="Official data and calendar indicators"
+        subtitle="Economic releases, inflation and positioning"
       />
         <Card
         href="/economy/eu"
         title="Eurozone"
-        subtitle="Official data and calendar indicators"
+        subtitle="Economic releases, inflation and positioning"
       />
       <Card
         href="/economy/jp"
         title="Japan"
-        subtitle="Official data and calendar indicators"
+        subtitle="Economic releases, inflation and positioning"
       />
       <Card
         href="/economy/ca"
         title="Canada"
-        subtitle="Official data and calendar indicators"
+        subtitle="Economic releases, inflation and positioning"
       />
       <Card
         href="/economy/ch"
         title="Switzerland"
-        subtitle="Official data and calendar indicators"
+        subtitle="Economic releases, inflation and positioning"
       />
       <Card
         href="/economy/au"
         title="Australia"
-        subtitle="Official data and calendar indicators"
+        subtitle="Economic releases, inflation and positioning"
       />
       <Card
         href="/economy/nz"
         title="New Zealand"
-        subtitle="Official data and calendar indicators"
+        subtitle="Economic releases, inflation and positioning"
       />
       <Card
         href="/economy/compare"

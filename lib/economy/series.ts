@@ -51,13 +51,12 @@ export const US_SETS: SeriesSet = {
     { slug: "indprod_yoy",          id: "INDPRO",      label: "Industrial Production (YoY)",         units: "pct",   transform: "yoy",  decimals: 2, preferred: true },
 
     // Retail sales — both nominal & real MoM views available
-    { slug: "retail_nominal_mom",   id: "TOTALSA",     label: "Retail Sales (Nominal, MoM)",         units: "pct",   transform: "mom",  decimals: 2, preferred: true },
+    { slug: "retail_nominal_mom",   id: "RSAFS",     label: "Retail & food services (nominal MoM)",         units: "pct",   transform: "mom",  decimals: 2, preferred: true },
     { slug: "retail_real_mom",      id: "RRSFS",       label: "Retail Sales (Real, MoM)",            units: "pct",   transform: "mom",  decimals: 2, preferred: true },
 
     // Surveys
+    { slug: "philly_manufacturing", id: "GACDFSA066MSFRBPHI", label: "Philadelphia Fed manufacturing (regional diffusion index)", units: "level", transform: "none", decimals: 1 },
     { slug: "umich_sentiment",      id: "UMCSENT",     label: "Consumer Sentiment",                   units: "level", transform: "none", decimals: 2, preferred: true },
-    { slug: "ism_manufacturing",    id: "NAPM",        label: "ISM Manufacturing PMI",                units: "level", transform: "none", decimals: 2, preferred: true },
-    { slug: "ism_services",         id: "NAPMNMI",     label: "ISM Services PMI (NMI)",               units: "level", transform: "none", decimals: 2, preferred: true },
   ],
 
   prices: [
@@ -73,7 +72,7 @@ export const US_SETS: SeriesSet = {
     { slug: "real_gdp_yoy",         id: "GDPC1",       label: "Real GDP (YoY)",                      units: "pct",   transform: "yoy",  decimals: 2 },
     { slug: "indprod_yoy",          id: "INDPRO",      label: "Industrial Production (YoY)",         units: "pct",   transform: "yoy",  decimals: 2 },
     { slug: "capacity_util",        id: "TCU",         label: "Capacity Utilization",                 units: "level", transform: "none", decimals: 2 },
-    { slug: "retail_nominal_mom",   id: "TOTALSA",     label: "Retail Sales (Nominal, MoM)",         units: "pct",   transform: "mom",  decimals: 2 },
+    { slug: "retail_nominal_mom",   id: "RSAFS",     label: "Retail & food services (nominal MoM)",         units: "pct",   transform: "mom",  decimals: 2 },
   ],
 
   housing: [
@@ -118,3 +117,4 @@ export const COUNTRY_SETS: Record<string, SeriesSet> = {
   us: US_SETS,
   global: GLOBAL_SETS,
 };
+

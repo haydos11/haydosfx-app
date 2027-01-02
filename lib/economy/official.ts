@@ -1,3 +1,4 @@
+import {confidence,areas} from "./confidence";
 import {additionalJobs} from "./external";
 // Provider dates are observation periods. They are never calendar release timestamps.
 type Point = { date: string; value: number; released?:string; nextRelease?:string };
@@ -36,6 +37,7 @@ function series(id:string,provider:string,points:Point[],frequency:Frequency="mo
   return {id,provider,points:[...unique.values()],frequency};
 }
 const onsPaths={
+  ppi:"economy/inflationandpriceindices",
   mm23:"economy/inflationandpriceindices",
   mgdp:"economy/grossdomesticproductgdp",
   lms:"employmentandlabourmarket/peoplenotinwork/unemployment",
@@ -133,6 +135,8 @@ function boc(code:string,slug:string,lag?:number):Job{
 const jobs:Record<string,Job[]>={
   ...additionalJobs(change,series),
   uk:[
+    ons("ppi","ghip","ppi-input-yoy",p=>change(p,12)),
+    ons("ppi","gb7s","ppi-output-yoy",p=>change(p,12)),
     ons("mm23","d7g7","cpi-yoy"),ons("mm23","dko8","core-cpi-yoy"),
     ons("mm23","d7oe","cpi-mom"),ons("mm23","dkc6","core-cpi-mom",p=>change(p,1)),
     ons("mm23","l55o","cpih-yoy"),
@@ -143,6 +147,10 @@ const jobs:Record<string,Job[]>={
     rate("uk-boe-rate","Bank of England · IUDBEDR","https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=01/Jan/2015&Dateto=now&SeriesCodes=IUDBEDR&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N")
   ],
   eu:[
+    euro("industry-confidence","ei_bsin_m_r2?indic=BS-ICI&unit=BAL&s_adj=SA"),
+    euro("services-confidence","ei_bsse_m_r2?indic=BS-SCI&unit=BAL&s_adj=SA"),
+    euro("ppi-mom","sts_inppd_m?indic_bt=PRC_PRR_DOM&unit=PCH_PRE&nace_r2=B-D&s_adj=NSA"),
+    euro("ppi-yoy","sts_inppd_m?indic_bt=PRC_PRR_DOM&unit=PCH_SM&nace_r2=B-D&s_adj=NSA"),
     euro("trade-balance","ei_etea_m?stk_flow=BAL_RT&unit=MIO-EUR-SA&partner=EXT_EA21&indic=ET-T"),
     euro("cpi-yoy","prc_hicp_minr?coicop18=TOTAL&unit=RCH_A"),
     euro("core-cpi-yoy","prc_hicp_minr?coicop18=TOT_X_NRG_FOOD&unit=RCH_A"),
@@ -163,7 +171,9 @@ export async function collect(country:string){
   const results:Output[]=[];
   const errors:string[]=[];
   const warnings:string[]=[];
-  const queue=[...jobs[country].entries()];
+  const work=jobs[country].slice();
+  if(areas[country])work.push(()=>confidence(country));
+  const queue=[...work.entries()];
   async function worker(){
     while(queue.length){
       const item=queue.shift();

@@ -1,5 +1,5 @@
 import {supabaseAdmin} from "@/lib/db/supabase-admin";
-import type {CalendarIndicatorDef,EconomySeriesOut,Point} from "./types";
+import type {CalendarIndicatorDef,Point} from "./types";
 
 type Saved={id:string;provider:string;frequency:string;refreshed_at:string;points:Point[]};
 export async function readOfficial(ids:string[],start:string,end:string){
@@ -22,6 +22,7 @@ export function officialCard(row:Saved,def:CalendarIndicatorDef){
     "nz-gdp-qoq":"Real GDP (expenditure, QoQ)",
     "ch-retail-sales-yoy":"Retail volume (YoY, SA)","jp-retail-sales-yoy":"Retail volume (YoY, SA)",
     "uk-gdp-mom":"Monthly output (GVA MoM)",
+    "eu-ppi-mom":"Industrial producer prices (domestic MoM)","eu-ppi-yoy":"Industrial producer prices (domestic YoY)",
     "eu-cpi-mom":"HICP (MoM)","eu-core-cpi-mom":"Core HICP (MoM)",
     "ca-core-cpi-mom":"Core CPI (CPIX MoM)","eu-cpi-yoy":"HICP (YoY)","eu-core-cpi-yoy":"Core HICP (YoY)",
     "ca-housing-starts":"Housing starts (SAAR)",
@@ -32,9 +33,3 @@ export function officialCard(row:Saved,def:CalendarIndicatorDef){
     frequency:row.frequency,refreshedAt:row.refreshed_at};
 }
 
-export function calendarCard(s:EconomySeriesOut,end:string){
-  const points=s.points.filter(p=>p.date<=end&&p.value> -9e12);
-  const last=points.at(-1);
-  if(!last)return null;
-  return {...s,points,latest:last.value,latestDate:last.date,provider:"MT5 calendar",frequency:"release"};
-}

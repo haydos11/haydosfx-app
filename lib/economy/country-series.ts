@@ -1,7 +1,5 @@
 import {getSupabaseAdmin} from "@/lib/supabase/admin";
-import {calendarCard,officialCard,readOfficial} from "./official-read";
-import {buildSeriesFromMatchedRows,fetchCalendarRowsForCountry,loadMultiplierMap} from "./calendar/shared";
-import {matchRowsToIndicator} from "./uk/mapper";
+import {officialCard,readOfficial} from "./official-read";
 import type {CalendarIndicatorSet,EconomySeriesOut,EconomyError,Point} from "./types";
 
 const contracts:Record<string,string>={GB:"6B",EU:"6E",CA:"6C",AU:"6A",NZ:"6N",CH:"6S",JP:"6J"};
@@ -25,8 +23,16 @@ async function readCot(code:string,start:string,end:string){
 
 export async function countrySeries(code:string,sets:CalendarIndicatorSet,
   {start,end=new Date().toISOString().slice(0,10),setName="core"}:{start:string;end?:string;setName?:string}){
-  const defs=sets[setName];
-  if(!Array.isArray(defs))throw new Error("Unknown indicator set");
+  const list=sets[setName];
+  if(!Array.isArray(list))throw new Error("Unknown indicator set");
+  const prefix=code==="GB"?"uk":code.toLowerCase();
+  const surveys=code==="EU"?
+    [["industry-confidence","Industrial confidence (balance, SA)"],["services-confidence","Services confidence (balance, SA)"]]:
+    [["oecd-business","Business confidence index"],["oecd-consumer","Consumer confidence index"]];
+  const defs=list.filter(d=>!d.slug.endsWith("-pmi"));
+  if(setName==="core"||setName==="sentiment"){
+    for(const [name,label] of surveys)defs.push({slug:prefix+"-"+name,label,units:"level",decimals:2});
+  }
   const series:EconomySeriesOut[]=[];
   const errors:EconomyError[]=[];
   const isCot=(id:string)=>id.includes("-cftc-");
@@ -46,11 +52,6 @@ export async function countrySeries(code:string,sets:CalendarIndicatorSet,
     "au-monthly-trimmed-mean-cpi-yoy":[{date:"2026-08-01",value:3.5},{date:"2026-09-01",value:3.6},{date:"2026-10-01",value:3.8}],
     "au-monthly-household-spending-mom":[{date:"2026-10-01",value:0.1}]
   };
-  const fallback=defs.some(d=>!isCot(d.slug)&&!saved?.has(d.slug))
-    ? await Promise.all([loadMultiplierMap(),fetchCalendarRowsForCountry(start,code)]).catch(()=>{
-        errors.push({id:"calendar",error:"Calendar unavailable"});
-        return null;
-      }):null;
   for(const def of defs){
     try{
       if(isCot(def.slug)){
@@ -73,11 +74,6 @@ export async function countrySeries(code:string,sets:CalendarIndicatorSet,
           const card={...def,id:def.slug,latest:last.value,latestDate:last.date,points,frequency:"monthly",provider:"ABS · saved bulletin · live feed unavailable"};
           series.push(card);
         }
-      }else if(fallback&&!def.slug.includes("cpi")){
-        const matched=matchRowsToIndicator(fallback[1],def);
-        const raw=buildSeriesFromMatchedRows(matched,def,fallback[0]);
-        const card=raw&&calendarCard(raw,end);
-        if(card)series.push(card);
       }
     }catch{errors.push({id:def.slug,error:"Unable to build series"});}
   }
