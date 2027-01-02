@@ -18,7 +18,10 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          await Promise.all(['https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release','https://www.abs.gov.au/statistics/economy/finance/monthly-household-spending-indicator/latest-release','https://www.stat.go.jp/data/cpi/2025np/index.html','https://www.stat.go.jp/data/cpi/2025np/zenkoku/index.html','https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7g7/mm23/data','https://www.stat.go.jp/english/data/cpi/1581.html','https://www.stat.go.jp/data/cpi/longtime/index.html'].map(async url=>{
-          let res=await fetch(url);let s=new TextDecoder(url.includes('jp/')?'shift_jis':'utf8').decode(await res.arrayBuffer());console.log("CHECK",url,res.status,JSON.stringify(s.match(/href="[^"]*(?:xlsx?|csv|2025np[^"]*)"/gi)?.slice(0,22)),s.includes('trimmed mean')?s.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').match(/.{0,60}trimmed mean.{0,120}/ig)?.slice(0,3).join(' '):s.slice(0,400))
+          import {execFileSync} from "node:child_process";
+          await Promise.all(['https://data.api.abs.gov.au/rest/dataflow/ABS','https://www.stat.go.jp/data/cpi/sokuhou/tsuki/pdf/kubu.pdf','https://www.stat.go.jp/data/cpi/sokuhou/tsuki/pdf/zenkoku.pdf','https://www.stat.go.jp/data/cpi/1.html','https://www.stat.go.jp/english/data/cpi/index.html','https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7g7/mm23/data','https://www.rba.gov.au/statistics/tables/csv/g5-data.csv','https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/oct-2026'].map(async url=>{
+          let res=await fetch(url);let buf=Buffer.from(await res.arrayBuffer());let s=new TextDecoder(url.includes('jp/')?'shift_jis':'utf8').decode(buf);
+          if(url.endsWith('pdf')){let out=execFileSync('pdftotext',['-layout','-f','1','-l','2','-','-'],{input:buf}).toString();console.log('CHECK',url,JSON.stringify(out.slice(0,3800)));return}
+          console.log('CHECK',url,res.status,url.endsWith('ABS')?s.match(/<[^>]*Dataflow [^>]+(?:CPI|MHSI)[^>]+>/gi):url.endsWith('data')?JSON.stringify(JSON.parse(s).months.at(-1))+JSON.stringify(JSON.parse(s).description).slice(0,800):url.endsWith("html")?JSON.stringify([...s.matchAll(/href="([^"]+)"[^>]*>([^<]{1,100})/gi)].filter(m=>/時系列|time series|excel|2025|long-term/i.test(m[0])).map(m=>m[0])).slice(0,1600):s.slice(0,450))
           }))
           NODE
