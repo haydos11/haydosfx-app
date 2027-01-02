@@ -17,18 +17,23 @@ jobs:
           node-version: 24
       - name: Inspect public series
         run: |
+          python - <<'PY'
+          import csv,urllib.request,io,zipfile
+          for x in ['CBPOL','LONG_CPI']:
+           try:
+            f=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen('https://data.bis.org/static/bulk/WS_'+x+'_csv_col.zip').read()))
+            print("CHECK",f.namelist())
+            rows=list(csv.reader(io.TextIOWrapper(f.open(f.namelist()[0]),encoding="utf-8-sig")))
+            print("CHECK",rows[0][:7],rows[0][-4:])
+            for r in rows[1:]:
+             if any(z in str(r[:6]) for z in ['Australia','Switzerland','New Zealand','Japan']):print('CHECK',r[:6],r[-5:])
+           except Exception as e:print('CHECK',x,e)
+          PY
           node --input-type=module <<'NODE'
-          async function see(id,url,fn=t=>t.slice(0,310).replaceAll('\n',' ')){
-           try{const r=await fetch(url,{signal:AbortSignal.timeout(20000),headers:{"User-Agent":"HaydosFX Economic dashboard (https://app.haydosfx.com)","Accept":"*/*"}});const t=await r.text();console.log("CHECK",id,r.status,r.ok?fn(t):t.slice(0,110).replaceAll('\n',' '))}catch(e){console.log("CHECK",id,e.message)}}
-          const root='https://sdmx.oecd.org/public/rest/data/';
-          await see("kei",root+'OECD.SDD.STES,DSD_KEI@DF_KEI,4.0/AUS+JPN+NZL+CHE......?startPeriod=2026-01&format=csvfile',t=>{const a=t.trim().split('\n');console.log('CHECK',a[0],a[1]);return [...new Set(a.slice(1).map(l=>l.split(',').slice(5,11).join('.')))].join(' ').slice(0,1550)})
-          await see('bis','https://stats.bis.org/api/v1/data/WS_CBPOL/M.AU?startPeriod=2016-01&format=csv')
-          await see('bis2','https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M.AU?format=csv')
-          await see('fred','https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRSTCB01AUM156N',t=>t.slice(-85).replaceAll('\n',' '))
-          await see('ABS','https://data.api.abs.gov.au/rest/dataflow/ABS?format=jsondata')
-          await see('RBA','https://www.rba.gov.au/statistics/tables/csv/f1-data.csv',t=>t.slice(-100))
-          await see('lab',root+'OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0/AUS..._Z.Y._T.Y_GE15..M?startPeriod=2025&format=csvfile')
-          await see('FRED-BIS','https://fred.stlouisfed.org/graph/fredgraph.csv?id=QAU​PAM770A'.replaceAll('\u200b',''),t=>t.slice(-80))
-          await see('BISbulk','https://data.bis.org/static/bulk/WS_CBPOL_csv_col.zip',t=>t.length)
+          const root="https://sdmx.oecd.org/public/rest/data/";
+          for(let path of ['OECD.SDD.STES,DSD_KEI@DF_KEI,4.0/AUS......','OECD.SDD.STES,DSD_KEI@DF_KEI,4.0/AUS.M.....','OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.0/Q.AUS....B1GQ......G1.','OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,/JPN.M.N.CPI.PA._T.N.GY','OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0/AUS..._Z.Y._T.Y_GE15..M']){
+           const r=await fetch(root+path+"?startPeriod=2025&format=csvfilewithlabels");let s=await r.text();console.log("CHECK",path,r.status,s.slice(0,250).replaceAll('\n',' '))}
+          for(let id of ['AUS','NZL','JPN','CHE'])for(let suffix of ['RGDPEXP','RGDPQDSNAQ','CPIALLMINMEI','CPALTT01IXOBM','LRHUTTTTSTM','U_RATE','GDPRQPSMEI','GDPRQPSNAQ','CPIALLQINMEI','CPALTT01IXOBQ']){
+          let key=id+suffix;const r=await fetch("https://fred.stlouisfed.org/graph/fredgraph.csv?id="+key);if(r.ok)console.log("CHECK",key,(await r.text()).trim().split('\n').at(-1))}
           NODE
 
