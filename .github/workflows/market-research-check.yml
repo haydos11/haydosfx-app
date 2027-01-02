@@ -41,6 +41,5 @@ jobs:
           let u="https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peoplenotinwork/outofworkbenefits/datasets/claimantcountcla01/current/cla01dec2026.xlsx",z=Buffer.from(await(await fetch(u)).arrayBuffer());
           console.log("CHECK",xml(z,"xl/workbook.xml").match(/<sheet .+?\/>/g)?.slice(0,12));
           let strings=[...xml(z,"xl/sharedStrings.xml").matchAll(/<si>(.*?)<\/si>/gs)].map(m=>m[1].replace(/<[^>]*>/g,''));
-          for(let i=1;i<=6;i++){try{let s=xml(z,"xl/worksheets/sheet"+i+".xml");let rows=[...s.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map(r=>[...r[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?<!\/)><v>(.*?)<\/v>/g)].map(c=>c[1]+":"+(c[2].includes('t="s"')?strings[+c[3]]:c[3])).join(" ")).filter(Boolean);console.log("CHECK",i,rows.slice(0,8).map(l=>l.slice(0,120)).join('|'),rows.slice(-5).map(l=>l.slice(0,80)).join('|'))}catch{}}
-          for(let pair of ["GBP&b=USD","AUD&b=NZD"]){let r=await fetch("https://app.haydosfx.com/api/economy/yields?a="+pair);console.log("CHECK",r.status,(await r.text()).slice(-380))}
+          let s=xml(z,"xl/worksheets/sheet4.xml");console.log("CHECK",s.length,s.slice(-1700));console.log("CHECK",strings.filter(s=>/People:|November 2026|January 19|^BC|adjusted/i.test(s)).slice(0,26).join('|'));console.log("CHECK",s.split('</row>').slice(4,8).join('').slice(0,1700))
           NODE
