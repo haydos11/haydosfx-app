@@ -187,13 +187,12 @@ export default function EuEconomyPage() {
             <EconCard
             title={s.label}
             latest={s.latest}
-            latestDate={null}
+            releaseInfo={<SeriesSource series={s} />}
             units={s.units}
             decimals={s.decimals}
             points={s.points}
             showTrend={showTrend}
           />
-            <SeriesSource series={s} />
           </div>
         ))}
       </div>

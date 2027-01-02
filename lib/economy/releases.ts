@@ -42,6 +42,11 @@ function announcement(id:string,frequency:string):Event|undefined{
   if(id.startsWith("au-gdp-"))return ["2026-09","2026-12-02"];
   if(id.startsWith("nz-gdp-"))return ["2026-07","2026-12-17"];
   if(id==="nz-retail-sales-qoq")return ["2026-07","2026-11-23","2027-02-22"];
+  if(id==="au-monthly-household-spending-mom")return ["2026-10","2026-11-30","2027-01-12"];
+  if(id.startsWith("eu-retail-sales-"))return ["2026-10","2026-12-04","2027-01-08"];
+  if(id==="eu-unemployment-rate")return ["2026-10","2026-12-02","2027-01-07"];
+  if(id.startsWith("eu-gdp-"))return ["2026-07","2026-12-07"];
+  if(/^nz-(unemployment|employment|participation)/.test(id))return ["2026-07","2026-11-04"];
   if(id==="jp-unemployment-rate")return ["2026-11","2026-12-25"];
 }
 const day=(s:string)=>new Date(s+"T00:00:00Z");
@@ -75,7 +80,7 @@ export function describe(s:Source,now=Date.now()){
   const estimate=Date.UTC(y,q?Math.floor(m/3)*3+6:m+2,1)+14*86400000;
   const expected=released?Date.UTC(day(released).getUTCFullYear(),day(released).getUTCMonth()+(q?3:1),15):estimate;
   return {
-    title:released?"Released "+fmt(released):last?.firstSeen?"First seen "+fmt(last.firstSeen):"Release date unconfirmed",
+    title:released?(s.id.startsWith("eu-gdp-")?"Updated ":"Released ")+fmt(released):last?.firstSeen?"First seen "+fmt(last.firstSeen):"Release date unconfirmed",
     detail:"For "+period,
     next:next?(s.id.startsWith("eu-")&&s.id.includes("cpi")?"Next final ":"Next release ")+fmt(next):
       released||s.id.includes("cpi")?"Expected "+month(new Date(expected).toISOString().slice(0,10))+" (estimate)":"",

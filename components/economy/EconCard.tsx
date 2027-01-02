@@ -51,6 +51,7 @@ type Props = {
   title: string;
   latest: number | null;
   latestDate?: string | null;
+  releaseInfo?: React.ReactNode;
   units?: "level" | "pct";
   decimals?: number;
   points: Point[];
@@ -62,6 +63,7 @@ export function EconCard({
   title,
   latest,
   latestDate = null,
+  releaseInfo,
   units = "level",
   decimals = 2,
   points,
@@ -144,6 +146,7 @@ export function EconCard({
         </div>
       </div>
 
+      {releaseInfo}
       {showTrend && trend && (
         <div className="mb-1 text-[11px] text-slate-400">
           ROC 3m vs 6m:&nbsp;
@@ -153,7 +156,9 @@ export function EconCard({
         </div>
       )}
 
-      <SafeEChart height={height} option={option} />
+      {releaseInfo&&points.length===1
+        ? <div className="py-5 text-center text-xs text-slate-400">One observation available. The trend starts with the next reading.</div>
+        : <SafeEChart height={height} option={option} />}
     </div>
   );
 }

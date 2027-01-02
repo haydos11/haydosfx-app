@@ -17,6 +17,10 @@ export async function POST(req:Request){
   const writes=[];
   for(const s of results){
     const last=s.points.at(-1)!;
+    if(country==="ca"&&s.id.includes("cpi")&&!last.released){
+      const headline=results.find(item=>item.id==="ca-cpi-yoy")?.points.at(-1);
+      if(headline?.date===last.date&&headline.released)last.released=headline.released;
+    }
     const previous=prior.data.find(p=>p.id===s.id);
     if(previous && (last.date<previous.latest_date || (!s.id.startsWith("au-monthly-")&&s.points.length<previous.points.length*.95))){
       errors.push(s.id+" truncated or older");
