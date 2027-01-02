@@ -24,7 +24,7 @@ export const US_SETS: SeriesSet = {
     { slug: "policy_rate",          id: "DFEDTARU",    label: "Interest Rate",                      units: "pct",   transform: "none", decimals: 2, preferred: true },
 
     // Prices — FRED (levels; compute YoY/MoM via transform)
-    { slug: "cpi_yoy",              id: "CPIAUCSL",    label: "CPI (YoY)",                          units: "pct",   transform: "yoy",  decimals: 1, preferred: true },
+    { slug: "cpi_yoy",              id: "CPIAUCNS",    label: "CPI (YoY)",                          units: "pct",   transform: "yoy",  decimals: 1, preferred: true },
     { slug: "cpi_mom",              id: "CPIAUCSL",    label: "CPI (MoM)",                          units: "pct",   transform: "mom",  decimals: 2, preferred: true },
 
 { slug: "ppi_yoy", id: "PPIFID", label: "PPI Final Demand (YoY)", units: "pct", transform: "yoy", decimals: 1, preferred: true }, // NSA for YoY
@@ -54,6 +54,16 @@ export const US_SETS: SeriesSet = {
     { slug: "retail_nominal_mom",   id: "RSAFS",     label: "Retail & food services (nominal MoM)",         units: "pct",   transform: "mom",  decimals: 2, preferred: true },
     { slug: "retail_real_mom",      id: "RRSFS",       label: "Retail Sales (Real, MoM)",            units: "pct",   transform: "mom",  decimals: 2, preferred: true },
 
+    {"slug": "core_cpi_yoy", "id": "CPILFENS", "transform": "yoy", "label": "Core CPI (YoY)", "units": "pct", "decimals": 2},
+    {"slug": "core_cpi_mom", "id": "CPILFESL", "transform": "mom", "label": "Core CPI (MoM)", "units": "pct", "decimals": 2},
+    {"slug": "jolts", "id": "JTSJOL", "transform": "none", "label": "JOLTS job openings (thousands)", "units": "level", "decimals": 0},
+    {"slug": "eci_yoy", "id": "ECIALLCIV", "transform": "yoy", "label": "Employment Cost Index (YoY)", "units": "pct", "decimals": 2},
+    {"slug": "real_gdp_annualised", "id": "A191RL1Q225SBEA", "transform": "none", "label": "Real GDP annualised (QoQ)", "units": "pct", "decimals": 2},
+    {"slug": "durable_orders", "id": "DGORDER", "transform": "mom", "label": "Durable goods orders (MoM)", "units": "pct", "decimals": 2},
+    {"slug": "michigan_1y", "id": "MICH", "transform": "none", "label": "Michigan inflation expectations (1Y)", "units": "pct", "decimals": 2},
+    {"slug": "breakeven_5y", "id": "T5YIE", "transform": "none", "label": "Breakeven inflation (5Y)", "units": "pct", "decimals": 2},
+    {"slug": "treasury_2y", "id": "DGS2", "transform": "none", "label": "Treasury yield (2Y)", "units": "pct", "decimals": 2},
+    {"slug": "treasury_10y", "id": "DGS10", "transform": "none", "label": "Treasury yield (10Y)", "units": "pct", "decimals": 2},
     // Surveys
     { slug: "philly_manufacturing", id: "GACDFSA066MSFRBPHI", label: "Philadelphia Fed manufacturing (regional diffusion index)", units: "level", transform: "none", decimals: 1 },
     { slug: "umich_sentiment",      id: "UMCSENT",     label: "Consumer Sentiment",                   units: "level", transform: "none", decimals: 2, preferred: true },

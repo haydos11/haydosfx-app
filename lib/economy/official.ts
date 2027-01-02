@@ -37,6 +37,9 @@ function series(id:string,provider:string,points:Point[],frequency:Frequency="mo
   return {id,provider,points:[...unique.values()],frequency};
 }
 const onsPaths={
+  claims:"employmentandlabourmarket/peoplenotinwork/outofworkbenefits",
+  jobs:"employmentandlabourmarket/peopleinwork/employmentandemployeetypes",
+  qna:"economy/grossdomesticproductgdp",
   ppi:"economy/inflationandpriceindices",
   mm23:"economy/inflationandpriceindices",
   mgdp:"economy/grossdomesticproductgdp",
@@ -47,14 +50,14 @@ const onsPaths={
 };
 function ons(dataset:keyof typeof onsPaths,code:string,slug:string,transform?:(p:Point[])=>Point[]):Job{
   return async()=>{
-    const url="https://www.ons.gov.uk/"+onsPaths[dataset]+"/timeseries/"+code+"/"+(dataset==="wages"?"lms":dataset)+"/data";
-    const data=await (await request(url)).json() as {description?:{releaseDate?:string;nextRelease?:string};months:{date:string;value:string}[]};
-    const points=data.months.flatMap(row=>{
+    const url="https://www.ons.gov.uk/"+onsPaths[dataset]+"/timeseries/"+code+"/"+(["wages","claims","jobs"].includes(dataset)?"lms":dataset)+"/data";
+    const data=await (await request(url)).json() as {description?:{releaseDate?:string;nextRelease?:string};quarters:{date:string;value:string}[];months:{date:string;value:string}[]};
+    const points=(dataset==="qna"?data.quarters:data.months).flatMap(row=>{
       const [year,m]=row.date.split(" ");
-      const n="JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ").indexOf(m)+1;
+      const n=dataset==="qna"?Number(m.slice(1))*3-2:"JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ").indexOf(m)+1;
       return n?point(year+"-"+String(n).padStart(2,"0")+"-01",row.value):[];
     });
-    const output=series("uk-"+slug,"ONS · "+code.toUpperCase(),transform?transform(points):points);
+    const output=series("uk-"+slug,"ONS · "+code.toUpperCase(),transform?transform(points):points,dataset==="qna"?"quarterly":"monthly");
     const last=output.points.at(-1);
     const release=data.description?.releaseDate?.slice(0,10);
     const next=Date.parse((data.description?.nextRelease??"")+" UTC");
@@ -135,6 +138,10 @@ function boc(code:string,slug:string,lag?:number):Job{
 const jobs:Record<string,Job[]>={
   ...additionalJobs(change,series),
   uk:[
+    ons("mm23","d7nn","services-cpi-yoy"),ons("wages","kac3","total-pay-yoy"),
+    ons("claims","bcjd","claimant-change",p=>change(p,1,1000)),
+    ons("jobs","mgrz","employment-change",p=>change(p,3,1000)),
+    ons("qna","ihyq","gdp-qoq"),
     ons("ppi","ghip","ppi-input-yoy",p=>change(p,12)),
     ons("ppi","gb7s","ppi-output-yoy",p=>change(p,12)),
     ons("mm23","d7g7","cpi-yoy"),ons("mm23","dko8","core-cpi-yoy"),
