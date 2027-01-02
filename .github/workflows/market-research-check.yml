@@ -17,7 +17,8 @@ jobs:
           node-version: 24
       - name: Inspect public series
         run: |
+          sed -i -E 's@from "(\./[^"]+)"@from "\1.ts"@g' lib/economy/{external,official,publishers}.ts
           node --input-type=module <<'NODE'
-          for(const u of ['https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_CLI,/GBR+CAN+CHE+JPN+USA+NZL+AUS+EA20+EA21+EA19+EA.M.BCICP+CCICP+LI...AA...H?startPeriod=2015-01',...['ghip','gb7s'].map(k=>'https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/'+k+'/ppi/data')]){
-          let r=await fetch(u);let s=await r.text();if(u.includes("oecd")){console.log("CHECK",r.status,s.slice(0,350),s.slice(-600)); for(let m of s.matchAll(/<[^>]*?:Series>([\s\S]*?)<\/[^>]*?:Series>/g)){console.log('CHECK',m[1].slice(0,480),m[1].slice(-210))}}else console.log("CHECK",u,r.status,r.ok?JSON.stringify(JSON.parse(s).months.at(-1)):"")}
+          import {areas,confidence} from './lib/economy/confidence.ts';
+          for(const c of Object.keys(areas)){try{let s=await confidence(c);console.log("CHECK",c,JSON.stringify(s.map(d=>[d.points.length,d.points.at(-1)])))}catch(e){console.log("CHECK",c,e.message)}}
           NODE
