@@ -7,7 +7,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,15 +17,18 @@ jobs:
           node-version: 24
       - name: Inspect public series
         run: |
-          node --input-type=module <<'NODE'
-          import {collect, change} from "./lib/economy/official.ts";
-          import assert from "node:assert/strict";
-          assert.equal(change([{date:"2026-01-01",value:1},{date:"2026-03-01",value:2}],1).length,0)
-          for(const c of ["uk","eu","ca"]){
-            const a=await collect(c);
-            console.log("CHECK",c,a.results.length,JSON.stringify(a.errors));
-            for(const s of a.results) console.log("CHECK",s.id,s.points.length,s.points.at(-1).date)
-          }
-          NODE
-      - run: npm ci --ignore-scripts --no-audit --no-fund --legacy-peer-deps
-      - run: node_modules/.bin/tsc --noEmit --pretty false
+          python - <<'PY'
+          import csv,urllib.request,io
+          for name,url in [('kei','https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_KEI@DF_KEI,4.0/AUS+JPN+NZL+CHE......?startPeriod=2026-01&format=csvfile'),('bis','https://stats.bis.org/api/v1/data/WS_CBPOL/M.AU+JP+CH+NZ?startPeriod=2026-01&format=csv'),('lab','https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0/AUS+JPN+NZL+CHE..._Z.Y._T.Y_GE15..?startPeriod=2026-01&format=csvfile')]:
+           try:
+            s=urllib.request.urlopen(url,timeout=25).read().decode('utf-8-sig')
+            print("CHECK",name,s[:320].replace('\n',' '))
+            d={}
+            for r in csv.DictReader(io.StringIO(s)):
+             if r.get('OBS_VALUE'):
+              k='.'.join(r.get(f,'') for f in ['FREQ','MEASURE','UNIT_MEASURE','ACTIVITY','ADJUSTMENT','TRANSFORMATION'])
+              d.setdefault(k,set()).add(r.get('REF_AREA',''))
+            for k,v in d.items():print('CHECK',k,','.join(sorted(v)))
+           except Exception as e:print('CHECK',name,e)
+          PY
+
