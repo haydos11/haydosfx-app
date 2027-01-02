@@ -1,3 +1,4 @@
+import {additionalJobs} from "./external";
 // Provider dates are observation periods. They are never calendar release timestamps.
 type Point = { date: string; value: number };
 type Frequency = "daily" | "monthly" | "quarterly";
@@ -116,6 +117,7 @@ function boc(code:string,slug:string,lag?:number):Job{
   };
 }
 const jobs:Record<string,Job[]>={
+  ...additionalJobs(change,series),
   uk:[
     ons("mm23","d7g7","cpi-yoy"),ons("mm23","dko8","core-cpi-yoy"),
     ons("mgdp","ecyx","gdp-mom"),ons("lms","mgsx","unemployment-rate"),

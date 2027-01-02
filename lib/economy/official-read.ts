@@ -15,6 +15,12 @@ export function officialCard(row:Saved,def:CalendarIndicatorDef){
   const last=row.points.at(-1);
   if(!last)return null;
   const labels:Record<string,string>={
+    "au-trade-balance":"Goods balance (AUD, SA)","jp-trade-balance":"Goods balance (JPY, SA)",
+    "nz-trade-balance":"Goods balance (NZD, NSA)","ch-trade-balance":"Goods balance (CHF, SA)",
+    "ch-unemployment-rate":"Unemployment (ILO, quarterly SA)",
+    "au-trimmed-mean-cpi-yoy":"Trimmed mean CPI (quarterly YoY)",
+    "nz-gdp-qoq":"Real GDP (expenditure, QoQ)",
+    "ch-retail-sales-yoy":"Retail volume (YoY, SA)","jp-retail-sales-yoy":"Retail volume (YoY, SA)",
     "uk-gdp-mom":"Monthly output (GVA MoM)",
     "eu-cpi-yoy":"HICP (YoY)","eu-core-cpi-yoy":"Core HICP (YoY)",
     "ca-core-cpi-yoy":"Core CPI (CPIX YoY)"

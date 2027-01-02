@@ -9,7 +9,7 @@ export async function POST(req:Request){
   if(!secret||req.headers.get("authorization")!=="Bearer "+secret)
     return Response.json({error:"Unauthorized"},{status:401});
   const country=new URL(req.url).searchParams.get("country")??"";
-  if(!["uk","eu","ca"].includes(country))return Response.json({error:"Unknown country"},{status:400});
+  if(!["uk","eu","ca","au","nz","jp","ch"].includes(country))return Response.json({error:"Unknown country"},{status:400});
   const {results,errors}=await collect(country);
   const table="economy_official_series";
   const prior=await supabaseAdmin.from(table).select("id,latest_date,points").like("id",country+"-%");
@@ -31,7 +31,7 @@ export async function POST(req:Request){
     const saved=await supabaseAdmin.from(table).upsert(writes,{onConflict:"id"});
     if(saved.error)return Response.json({error:"Storage write failed"},{status:503});
   }
-  const expected:Record<string,number>={uk:8,eu:9,ca:18};
+  const expected:Record<string,number>={uk:8,eu:9,ca:17,au:13,nz:9,jp:10,ch:9};
   const ok=writes.length===expected[country]&&!errors.length;
   return Response.json({ok,country,updated:writes.length,errors},{status:ok?200:503});
 }

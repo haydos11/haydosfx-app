@@ -87,6 +87,13 @@ export const UK_CALENDAR_SETS: CalendarIndicatorSet = {
       exactNames: ["Trade Balance"],
       aliases: ["goods trade balance"],
     },
+    {
+      slug:"uk-cftc-gbp-net",
+      label:"CFTC GBP Non-Commercial Net Positions",
+      units:"level",
+      decimals:0,
+      exactNames:[]
+    },
   ],
 
   prices: [

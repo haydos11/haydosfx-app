@@ -6,6 +6,9 @@ import { EconCard } from "@/components/economy/EconCard";
 type Point = { date: string; value: number };
 
 type CardSeries = {
+  provider?:string;
+  frequency?:string;
+  refreshedAt?:string;
   slug?: string;
   preferred?: boolean;
   id: string;
@@ -134,8 +137,8 @@ export default function ChEconomyPage() {
         <div>
           <h1 className="text-2xl font-semibold text-white">Switzerland Economy Snapshot</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Trial snapshot built from calendar history for key Switzerland inflation,
-            growth, labour, policy and positioning indicators.
+            Official figures show the period measured. Policy rates use the last observation each month.
+            CFTC figures show positioning dates. CFTC figures show positioning dates. Calendar figures show release dates.
           </p>
         </div>
 
@@ -169,9 +172,9 @@ export default function ChEconomyPage() {
       {err && <div className="text-red-400">{err}</div>}
 
       <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4">
-        {entries.map((s, idx) => (
-          <EconCard
-            key={`${s.slug ?? s.id}:${range}:${idx}`}
+        {entries.map((s) => (
+          <div className="min-w-0 space-y-1" key={s.id+range}>
+            <EconCard
             title={s.label}
             latest={s.latest}
             latestDate={s.latestDate}
@@ -180,6 +183,14 @@ export default function ChEconomyPage() {
             points={s.points}
             showTrend={showTrend}
           />
+            <div className="px-2 text-xs text-slate-400">
+              {s.provider??"Calendar"} · {s.frequency==="report"?"as of":s.frequency==="report"?"as of":s.frequency==="release"?"released":s.frequency==="daily"?"observed":"period"} {s.latestDate}
+              {s.refreshedAt&&<span> · checked {s.refreshedAt.slice(0,10)}</span>}
+              {s.latestDate&&Date.now()-Date.parse(s.latestDate)>86400000*(s.frequency==="quarterly"?195:s.frequency==="monthly"?95:s.frequency==="daily"?10:s.frequency==="report"?12:45)
+                &&<span className="ml-2 text-amber-300">Older reading</span>}
+              {s.refreshedAt&&Date.now()-Date.parse(s.refreshedAt)>86400000&&<span className="ml-2 text-amber-300">Refresh overdue</span>}
+            </div>
+          </div>
         ))}
       </div>
     </div>
