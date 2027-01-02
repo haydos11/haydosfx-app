@@ -65,7 +65,7 @@ export default function EconomyHub() {
       <Card
         href="/economy/compare"
         title="Compare"
-        subtitle="Cross-country & cross-metric"
+        subtitle="Compare inflation, growth, jobs and rates across economies"
       />
     </div>
   );
