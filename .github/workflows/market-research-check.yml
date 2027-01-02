@@ -18,5 +18,29 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          await Promise.allSettled(["https://www.abs.gov.au/statistics/economy/finance/monthly-household-spending-indicator/latest-release","https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release","https://www.ons.gov.uk/employmentandlabourmarket/peoplenotinwork/outofworkbenefits/datasets/claimantcountcla01","https://www.bankofcanada.ca/valet/observations/BD.CDN.2YR.DQ.YLD/json?recent=3",...["CHEPROPR01IXOBM","CHEPROPR01IXOB","CHEPPDMMINMEI","CHEPPIACO","CHEPROINDMISMEI","TRESEGC HM052N".replace(" ",""),"JPNWRAAA01IXOBM","JPNWRAAA01IXOBQ","JPNWRAAA01GPSAM","JPNWRAAA01GYSAM","CANWRAAA01GYSAM","AUSODCNPI03GPSAQ","NZLODCNPI03GPSAM","AUSODCNPI03GPSAM","LRHUTTTTCHM156S","JPNLCEAMN01IXOBM"].map(id=>"https://fred.stlouisfed.org/graph/fredgraph.csv?id="+id)].map(async u=>{let r=await fetch(u),s=await r.text();console.log("CHECK",u,r.status,!r.ok?'':u.includes('fred')?s.trim().split('\n').at(-1):u.includes('ons.gov')?s.match(/.{1,110}\.xlsx/g)?.slice(0,2).join(' '):u.includes("bankofcanada")?JSON.stringify(JSON.parse(s).observations.at(-1)):s.replace(/<[^>]*>|&nbsp;|&#160;/g,' ').replace(/\s+/g,' ').match(/.{0,20}(?:Reference period|Released |Trimmed mean|month-on-month).{0,125}/gi)?.slice(0,5).join(' '))}))
+          import {inflateRawSync} from "node:zlib";
+          function xml(zip,name){
+            const end=zip.lastIndexOf(Buffer.from([80,75,5,6]));
+            if(end<0)throw Error("Missing directory");
+            let pos=zip.readUInt32LE(end+16);
+            while(pos<end&&zip.readUInt32LE(pos)===0x02014b50){
+              const length=zip.readUInt16LE(pos+28);
+              if(zip.toString("utf8",pos+46,pos+46+length)===name){
+                const offset=zip.readUInt32LE(pos+42);
+                const data=offset+30+zip.readUInt16LE(offset+26)+zip.readUInt16LE(offset+28);
+                const payload=zip.subarray(data,data+zip.readUInt32LE(pos+20));
+                const decoded=zip.readUInt16LE(pos+10)===8?inflateRawSync(payload,{maxOutputLength:5_000_000}):payload;
+                if(decoded.length!==zip.readUInt32LE(pos+24))throw Error("Incomplete worksheet");
+                return decoded.toString();
+              }
+              pos+=46+length+zip.readUInt16LE(pos+30)+zip.readUInt16LE(pos+32);
+            }
+            throw Error("Unknown workbook structure");
+          }
+          
+          let u="https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peoplenotinwork/outofworkbenefits/datasets/claimantcountcla01/current/cla01dec2026.xlsx",z=Buffer.from(await(await fetch(u)).arrayBuffer());
+          console.log("CHECK",xml(z,"xl/workbook.xml").match(/<sheet .+?\/>/g)?.slice(0,12));
+          let strings=[...xml(z,"xl/sharedStrings.xml").matchAll(/<si>(.*?)<\/si>/gs)].map(m=>m[1].replace(/<[^>]*>/g,''));
+          for(let i=1;i<=6;i++){try{let s=xml(z,"xl/worksheets/sheet"+i+".xml");let rows=[...s.matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map(r=>[...r[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?<!\/)><v>(.*?)<\/v>/g)].map(c=>c[1]+":"+(c[2].includes('t="s"')?strings[+c[3]]:c[3])).join(" ")).filter(Boolean);console.log("CHECK",i,rows.slice(0,8).map(l=>l.slice(0,120)).join('|'),rows.slice(-5).map(l=>l.slice(0,80)).join('|'))}catch{}}
+          for(let pair of ["GBP&b=USD","AUD&b=NZD"]){let r=await fetch("https://app.haydosfx.com/api/economy/yields?a="+pair);console.log("CHECK",r.status,(await r.text()).slice(-380))}
           NODE
