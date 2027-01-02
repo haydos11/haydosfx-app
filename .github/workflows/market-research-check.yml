@@ -18,15 +18,19 @@ jobs:
       - name: Inspect public series
         run: |
           node --input-type=module <<'NODE'
-          for(let i=0;i<18;i++){
-            const res=await fetch('https://app.haydosfx.com/api/economy?country=us&set=core&start=2023-01-01')
-            const rows=(await res.json()).series.filter(s=>s.id.includes("cpi_"))
-            if(rows.some(s=>s.provider?.startsWith("BLS"))){
-              for(const s of rows)console.log("CHECK",s.id,s.provider,s.latestDate,s.latest,s.decimals,s.points.at(-1)?.released)
-              if(rows.length!==4||rows.some(s=>!s.provider.startsWith("BLS")||s.decimals!==1||s.points.at(-1)?.released!=="2026-12-10"||s.latest!==({cpi_mom:-0.1,cpi_yoy:3.7,core_cpi_mom:0.2,core_cpi_yoy:2.9})[s.id]))process.exitCode=1
-              break
-            }
-            if(i===17)throw Error("BLS labels not available")
-            await new Promise(resolve=>setTimeout(resolve,12000))
+          for(let i=0;i<22;i++){
+           const r=await fetch("https://app.haydosfx.com/api/economy/compare");
+           if(r.ok&&r.headers.get("content-type")?.includes("application/json")){
+           const {data,partial}=await r.json();
+           console.log("CHECK partial",partial);
+           for(const [id,lines] of Object.entries(data)){
+           console.log("CHECK",id,Object.entries(lines).map(([c,l])=>[c,Object.keys(l.values).sort().at(-1),Object.values(l.values).at(-1)?.toFixed(2)].join("/")).join(" "));
+           if(Object.keys(lines).length<2||Object.values(lines).some(l=>Object.values(l.values).some(x=>!Number.isFinite(x))))process.exitCode=1;
+           }
+           if(Object.keys(data).length!==12||["cpi-yoy","gdp-yoy","gdp-qoq","unemployment-rate","policy"].some(id=>Object.keys(data[id]).length!==8))process.exitCode=1;
+           break;
+           }
+           if(i===21)throw Error("No compare response "+r.status);
+           await new Promise(r=>setTimeout(r,11000))
           }
           NODE
