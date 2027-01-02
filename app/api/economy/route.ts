@@ -70,7 +70,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const results = await Promise.allSettled(
     defs.map(async (def): Promise<EconomySeriesOut> => {
       const raw = await fetchFredSeries(def.id, start, end, apiKey);
-      const data = transformSeries(raw, def.transform);
+      // A missing CPI observation must not turn a two-month move into a monthly change.
+      const exactCpi = country==="us" && ["CPIAUCSL","CPIAUCNS","CPILFESL","CPILFENS"].includes(def.id);
+      const data = transformSeries(raw, def.transform, exactCpi);
       const latest = data[data.length - 1] ?? null;
 
       const frequency=["DFEDTARU","DGS2","DGS10","T5YIE"].includes(def.id)?"daily":

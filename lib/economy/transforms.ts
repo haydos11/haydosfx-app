@@ -23,7 +23,7 @@ function monthEndDate(iso: string): string {
   return toISODateUTC(last);
 }
 
-export function transformSeries(values: Pt[], t?: Transform): Pt[] {
+export function transformSeries(values: Pt[], t?: Transform, requireExactPeriod = false): Pt[] {
   if (!t || t === "none") return values;
 
   // Ensure ascending by date (ISO yyyy-mm-dd sorts lexicographically)
@@ -47,7 +47,7 @@ export function transformSeries(values: Pt[], t?: Transform): Pt[] {
     let prev = map.get(targetLag);
 
     // Fallback by index if exact lag date not found (common with monthly)
-    if (prev === undefined) {
+    if (prev === undefined && !requireExactPeriod) {
       if (t === "mom" || t === "diff") {
         const j = i - 1;
         if (j >= 0) prev = sorted[j].value;
@@ -73,3 +73,4 @@ export function transformSeries(values: Pt[], t?: Transform): Pt[] {
 
   return out;
 }
+
